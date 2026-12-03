@@ -9,7 +9,6 @@ use std::{collections::HashMap,io::{BufRead,BufReader,Write},net::TcpStream,time
 #[derive(Component)]struct Traffic(u64);
 #[derive(Component)]struct Player;
 #[derive(Component)]struct Follow;
-#[derive(Component)]struct Hud;
 #[derive(Component)]struct RoadStrip(f32);
 #[derive(Component)]struct Scrap(u64);
 #[derive(Component)]struct Flash{life:f32,v:Vec3,expand:f32}
@@ -95,5 +94,4 @@ fn visuals(mut cmd:Commands,a:Res<Art>,mut game:ResMut<Game>,mut player:Query<&m
  let tick=sim.tick;game.last_tick=tick;
 }
 fn fx(mut cmd:Commands,time:Res<Time>,mut q:Query<(Entity,&mut Flash,&mut Transform)>){let dt=time.delta_secs().min(0.1);for(e,mut f,mut t)in &mut q{f.life-=dt;if f.life<=0.{cmd.entity(e).despawn();continue;}t.translation+=f.v*dt;if f.expand>0.{t.scale.x+=f.expand*dt;t.scale.z+=f.expand*dt;}}}
-fn hud(g:Res<Game>,mut q:Query<&mut Text,With<Hud>>){let s=&g.sim;for mut text in &mut q{let horn=if s.tick<s.horn_until{"EXPOSED!"}else if s.tick<s.horn_ready{"COOLDOWN"}else{"READY"};let targets=s.cars.iter().filter(|c|c.vulnerable(s.tick)).count();let choices=s.choices.iter().enumerate().map(|(i,u)|format!("{}  {}",i+1,u.label())).collect::<Vec<_>>().join("\n");**text=format!("DUCHE / NEMESIS   •   SECTOR {} / 5\nARMOR {:03}     SCRAP {} / {}     KILLS {}\nHORN: {}     LIVE TARGETS: {}\n{}\nA / D MOVE  •  SPACE FIRE  •  Q / E SKILLS\n{}",s.stage,s.integrity,s.scrap,s.cost(),s.destroyed,horn,targets,s.message,choices);}}
 fn capture_frames(mut cmd:Commands,g:Res<Game>,mut seen:Local<u8>,mut frames:Local<u32>,mut last:Local<u32>){if !g.capture{return;}*frames+=1;if *frames<30||*frames<*last+12{return;}let i=*seen as usize;if i<4&&g.clock>=[90,115,170,235][i]{*seen+=1;*last=*frames;cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("screenshots/duche-{:02}.png",i+1)));}}

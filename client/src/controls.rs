@@ -2,11 +2,11 @@
 use bevy::{prelude::*,ui::Pressed,ui_widgets::Button,picking::hover::Hovered,text::FontSize};
 use crate::Game;
 #[derive(Component,Clone,Copy,PartialEq,Eq)]pub(crate) enum Control{Left,Right,Forward,Brake,Fire,Burst,Rail,Horn,Flash,Upgrade1,Upgrade2,Upgrade3}
-#[derive(Component)]struct ControlLabel(Control);
+#[derive(Component)]pub(crate) struct ControlLabel(Control);
 fn circle(cmd:&mut Commands,c:Control,side:bool,x:f32,y:f32,size:f32,caption:&str){
  let mut node=Node{position_type:PositionType::Absolute,bottom:Val::Px(y),width:Val::Px(size),height:Val::Px(size),border:UiRect::all(Val::Px(3.)),border_radius:BorderRadius::MAX,justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()};
  if side{node.left=Val::Px(x);}else{node.right=Val::Px(x);}
- let e=cmd.spawn((Button,Hovered::default(),c,node,BorderColor::all(Color::srgb(0.78,0.62,0.32)),BackgroundColor(Color::srgba(0.07,0.12,0.19,0.93)))).id();
+ let e=cmd.spawn((Button,Hovered::default(),c,bevy::ui::GlobalZIndex(3),node,BorderColor::all(Color::srgb(0.78,0.62,0.32)),BackgroundColor(Color::srgba(0.07,0.12,0.19,0.93)))).id();
  let t=cmd.spawn((Text::new(caption),TextFont{font_size:FontSize::Px(if c==Control::Fire{23.}else{16.}),..default()},TextColor(Color::srgb(0.98,0.91,0.72)),ControlLabel(c))).id();cmd.entity(e).add_child(t);
 }
 pub(crate) fn setup_controls(mut cmd:Commands){
@@ -23,7 +23,7 @@ pub(crate) fn setup_controls(mut cmd:Commands){
  circle(&mut cmd,Control::Horn,false,235.,22.,70.,"HORN");
  circle(&mut cmd,Control::Flash,false,310.,22.,70.,"FLASH");
  // Upgrade controls become visible only while the simulation is paused.
- for (i,c) in [Control::Upgrade1,Control::Upgrade2,Control::Upgrade3].into_iter().enumerate(){let e=cmd.spawn((Button,Hovered::default(),c,Visibility::Hidden,Node{position_type:PositionType::Absolute,left:Val::Percent(35.),top:Val::Percent(32.+i as f32*12.),width:Val::Percent(30.),height:Val::Px(65.),border:UiRect::all(Val::Px(2.)),border_radius:BorderRadius::all(Val::Px(12.)),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},BackgroundColor(Color::srgb(0.11,0.19,0.25)),BorderColor::all(Color::srgb(0.9,0.72,0.32)))).id();
+ for (i,c) in [Control::Upgrade1,Control::Upgrade2,Control::Upgrade3].into_iter().enumerate(){let e=cmd.spawn((Button,Hovered::default(),c,Visibility::Hidden,bevy::ui::GlobalZIndex(12),Node{position_type:PositionType::Absolute,left:Val::Percent(35.),top:Val::Percent(32.+i as f32*12.),width:Val::Percent(30.),height:Val::Px(65.),border:UiRect::all(Val::Px(2.)),border_radius:BorderRadius::all(Val::Px(12.)),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},BackgroundColor(Color::srgb(0.11,0.19,0.25)),BorderColor::all(Color::srgb(0.9,0.72,0.32)))).id();
  let t=cmd.spawn((Text::new("UPGRADE"),TextFont{font_size:FontSize::Px(18.),..default()},TextColor(Color::WHITE),ControlLabel(c))).id();cmd.entity(e).add_child(t);}
 }
 fn upgrade_index(c:Control)->Option<usize>{match c{Control::Upgrade1=>Some(0),Control::Upgrade2=>Some(1),Control::Upgrade3=>Some(2),_=>None}}
