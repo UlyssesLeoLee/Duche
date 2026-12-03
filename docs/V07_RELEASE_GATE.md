@@ -1,0 +1,7 @@
+# V0.7 release gate
+- Fixed asset deployment: explicit asset directory plus executable-relative fallback, CI copies assets and rejects engine asset/shader errors; screenshots are necessary but not enough.
+- Causal queue graph records nearest actual preceding vehicle, traces descendants on intervention, awards one recovery credit after speed returns. Heuristic distance still not a full counterfactual traffic model. Targeting weights downstream congestion.
+- 210 s trip budget (simulation time; upgrade paused), shared energy 100, Q/E/R cost 15/25/45, regen 10/s; one active skill per tick. Repeated high beams have diminishing pressure and increased cooldown. Boss horn phase changes below half health. 
+- Weapon mechanisms: cannon burst; autocannon heat lockout; shotgun range falloff; rail delayed same-lane penetration; arc chains only eligible targets within jump radius; missile delayed target-ID impact, rechecks vulnerability and range. All damage passes live permission.
+- Guaranteed relevant synergy offer at level 2+ when available and evolution offer when prerequisites are met. Existing scores and medals; HUD shows energy, heat and remaining trip time. 
+- Added regression tests for expired delayed hits, trip stall, and queue descendant attribution. CI still must run and human visual/playability review is mandatory. Remaining: full art parity, bespoke 3D meshes/maps, spatial projectile visuals, audio, persistent progression, difficulty and real playtests. 100% is a release criterion, not a score asserted by code changes.

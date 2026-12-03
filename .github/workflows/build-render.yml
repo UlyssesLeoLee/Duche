@@ -36,11 +36,17 @@ jobs:
         run: |
           set -o pipefail
           cargo build --workspace 2>&1 | tee screenshots/build.log
+          cp -a assets target/debug/
+          test -s target/debug/assets/shaders/ink.wesl
+          test -s target/debug/assets/hud/joystick.png
       - name: Exercise solo roguelite runs
-        run: cargo run -p nemesis-server --bin solo-sim | tee screenshots/solo.log
+        run: |
+          set -o pipefail
+          cargo run -p nemesis-server --bin solo-sim | tee screenshots/solo.log
       - name: Render gameplay screenshots
         shell: bash
         run: |
+          export DUCHE_ASSETS="$PWD/assets"
           xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
             target/debug/nemesis-client --capture > screenshots/runtime.log 2>&1 &
             pid=$!
