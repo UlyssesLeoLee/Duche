@@ -1,0 +1,24 @@
+//! Solo loadout selection; team mode is a separate headless simulation for now.
+use bevy::{prelude::*,text::FontSize,ui::Pressed,ui_widgets::Button,picking::{Pickable,hover::Hovered}};
+use nemesis_core::catalog::Vehicle;
+use crate::Game;
+#[derive(Component)]pub(crate) struct Garage;
+#[derive(Component)]pub(crate) struct Select(Vehicle);
+#[derive(Component)]pub(crate) struct Launch;
+#[derive(Component)]pub(crate) struct SelectedText;
+fn txt(cmd:&mut Commands,p:Entity,s:&str,sz:f32,x:f32,y:f32)->Entity{let e=cmd.spawn((Text::new(s),TextFont{font_size:FontSize::Px(sz),..default()},TextColor(Color::srgb(1.,0.90,0.70)),Node{position_type:PositionType::Absolute,left:Val::Px(x),top:Val::Px(y),..default()},Pickable::IGNORE)).id();cmd.entity(p).add_child(e);e}
+pub(crate) fn setup(mut cmd:Commands){
+ let root=cmd.spawn((Garage,bevy::ui::GlobalZIndex(30),Node{position_type:PositionType::Absolute,left:Val::Percent(15.),top:Val::Percent(12.),width:Val::Percent(70.),height:Val::Percent(74.),border:UiRect::all(Val::Px(4.)),border_radius:BorderRadius::all(Val::Px(8.)),..default()},BackgroundColor(Color::srgb(0.035,0.07,0.12)),BorderColor::all(Color::srgb(0.9,0.66,0.23)))).id();
+ txt(&mut cmd,root,"DUCHE  /  GARAGE",34.,25.,16.);
+ txt(&mut cmd,root,"SOLO GRIDLOCK  •  CHOOSE YOUR VEHICLE",18.,25.,60.);
+ let descriptions=["BALANCED / CANNON","FAST / AUTOCANNON","HEAVY / SHOTGUN","LONG RANGE / RAILGUN","SALVAGE / ARC"];
+ for(i,v)in Vehicle::ALL.into_iter().enumerate(){let e=cmd.spawn((Select(v),Button,Hovered::default(),Node{position_type:PositionType::Absolute,left:Val::Percent(3.+i as f32*19.),top:Val::Percent(24.),width:Val::Percent(18.),height:Val::Percent(40.),border:UiRect::all(Val::Px(2.)),border_radius:BorderRadius::all(Val::Px(6.)),..default()},BackgroundColor(Color::srgb(0.10,0.20,0.28)),BorderColor::all(Color::srgb(0.48,0.56,0.65)))).id();cmd.entity(root).add_child(e);txt(&mut cmd,e,v.name(),14.,7.,12.);txt(&mut cmd,e,descriptions[i],11.,7.,42.);let(_,a,s,m)=v.stats();txt(&mut cmd,e,&format!("SPD {:.0}\nARMOR DMG {}%\nMAG {:.0}",s,a,m),13.,7.,77.);}
+ let e=txt(&mut cmd,root,"",18.,25.,365.);cmd.entity(e).insert(SelectedText);
+ let launch=cmd.spawn((Launch,Button,Hovered::default(),Node{position_type:PositionType::Absolute,right:Val::Px(24.),bottom:Val::Px(24.),width:Val::Px(180.),height:Val::Px(56.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,border:UiRect::all(Val::Px(3.)),..default()},BackgroundColor(Color::srgb(0.56,0.20,0.05)),BorderColor::all(Color::srgb(1.,0.72,0.28)))).id();cmd.entity(root).add_child(launch);let t=cmd.spawn((Text::new("START RUN"),TextFont{font_size:FontSize::Px(20.),..default()},TextColor(Color::WHITE),Pickable::IGNORE)).id();cmd.entity(launch).add_child(t);
+}
+pub(crate) fn update(mut game:ResMut<Game>,keys:Res<ButtonInput<KeyCode>>,mut root:Query<&mut Visibility,With<Garage>>,mut options:Query<(&Select,Has<Pressed>,&mut BorderColor)>,launch:Query<Has<Pressed>,With<Launch>>,mut text:Query<&mut Text,With<SelectedText>>){
+ if game.menu{for(s,pressed,_)in &mut options{if pressed{game.selected=s.0;}}for(i,k)in [KeyCode::Digit1,KeyCode::Digit2,KeyCode::Digit3,KeyCode::Digit4,KeyCode::Digit5].into_iter().enumerate(){if keys.just_pressed(k){game.selected=Vehicle::ALL[i];}}if keys.just_pressed(KeyCode::Enter)||launch.iter().any(|p|p){game.menu=false;}}
+ for mut v in &mut root{*v=if game.menu{Visibility::Visible}else{Visibility::Hidden};}
+ for(s,_,mut b)in &mut options{b.set_all(if s.0==game.selected{Color::srgb(1.,0.73,0.26)}else{Color::srgb(0.40,0.51,0.60)});}
+ for mut t in &mut text{**t=format!("SELECTED: {}  /  ENTER TO START",game.selected.name());}
+}

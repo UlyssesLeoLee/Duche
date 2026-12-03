@@ -1,0 +1,2 @@
+use nemesis_core::arena::{Arena,Kind,Team};
+fn main(){let mut a=Arena::new();for _ in 0..18000{a.tick();if a.winner.is_some(){break;}}println!("5v5 headless prototype: ticks={} winner={:?} objective={:?}",a.tick,a.winner,a.objective_owner);for t in [Team::Blue,Team::Red]{let live=a.units.iter().filter(|u|u.team==t&&u.kind==Kind::Tower&&u.hp>0).count();let gold:u32=a.units.iter().filter(|u|u.team==t&&u.kind==Kind::Hero).map(|u|u.gold).sum();println!("{t:?}: towers={live} hero_gold={gold}");}}

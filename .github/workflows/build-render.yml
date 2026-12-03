@@ -36,6 +36,8 @@ jobs:
         run: |
           set -o pipefail
           cargo build --workspace 2>&1 | tee screenshots/build.log
+      - name: Exercise separate headless 5v5 arena
+        run: cargo run -p nemesis-server --bin arena-sim | tee screenshots/arena.log
       - name: Render gameplay screenshots
         shell: bash
         run: |

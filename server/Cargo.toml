@@ -1,5 +1,6 @@
 [package]
 name = "nemesis-server"
+default-run = "nemesis-server"
 version.workspace = true
 edition.workspace = true
 [dependencies]
