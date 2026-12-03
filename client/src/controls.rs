@@ -45,13 +45,13 @@ pub(crate) fn update_controls(g:Res<Game>,mut buttons:Query<(&Control,Has<Presse
  for(l,mut t)in &mut labels{if let Some(i)=upgrade_index(l.0){if let Some(u)=g.sim.choices.get(i){**t=u.label().to_owned();}continue;}if l.0==Control::Reroll{**t=format!("REROLL ({})",g.sim.rerolls);continue;}if l.0==Control::Auto{**t=if g.auto_fire{"AUTO / ON"}else{"AUTO / OFF"}.into();continue;}if l.0==Control::Restart{**t="GARAGE".into();continue;}let(target,cd,name)=status(l.0,&g);**t=if cd>0{format!("{name} {:.1}s",cd as f32/30.)}else if !target&&matches!(l.0,Control::Fire|Control::Rail|Control::Burst|Control::Ultimate){format!("{name}  LOCK")}else{name.to_owned()};}
 }
 
-pub(crate) fn drive(windows:Query<&Window,With<PrimaryWindow>>,mouse:Res<ButtonInput<MouseButton>>,touches:Res<Touches>,mut mouse_drag:Local<bool>,mut state:ResMut<Drive>,mut thumb:Query<&mut Node,With<Thumb>>){
- let Ok(w)=windows.single() else{return;};let center=Vec2::new(108.,w.height()-110.);
+pub(crate) fn drive(windows:Query<&Window,With<PrimaryWindow>>,mouse:Res<ButtonInput<MouseButton>>,touches:Res<Touches>,scale:Res<bevy::ui::UiScale>,mut mouse_drag:Local<bool>,mut state:ResMut<Drive>,mut thumb:Query<&mut Node,With<Thumb>>){
+ let Ok(w)=windows.single() else{return;};let center=Vec2::new(108.*scale.0,w.height()-110.*scale.0);
  let mut point=None;
- if mouse.just_pressed(MouseButton::Left){*mouse_drag=w.cursor_position().is_some_and(|p|p.distance(center)<=88.);}
+ if mouse.just_pressed(MouseButton::Left){*mouse_drag=w.cursor_position().is_some_and(|p|p.distance(center)<=88.*scale.0);}
  if !mouse.pressed(MouseButton::Left){*mouse_drag=false;}
  if *mouse_drag{point=w.cursor_position();}
- if let Some(t)=touches.iter().find(|t|t.start_position().distance(center)<=88.){point=Some(t.position());}
- let d=point.map(|p|((p-center)/58.).clamp_length_max(1.)).unwrap_or(Vec2::ZERO);state.x=d.x;state.y=d.y;
+ if let Some(t)=touches.iter().find(|t|t.start_position().distance(center)<=88.*scale.0){point=Some(t.position());}
+ let d=point.map(|p|((p-center)/(58.*scale.0)).clamp_length_max(1.)).unwrap_or(Vec2::ZERO);state.x=d.x;state.y=d.y;
  for mut n in &mut thumb{n.left=Val::Px(54.+d.x*48.);n.top=Val::Px(54.+d.y*48.);}
 }

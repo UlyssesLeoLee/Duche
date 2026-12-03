@@ -66,6 +66,8 @@ jobs:
           '
       - name: Reject black or incomplete screenshots
         run: /usr/bin/python3 scripts/verify_capture.py
+      - name: Real state replay review across game phases and resolutions
+        run: bash scripts/render_review.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:
