@@ -8,7 +8,7 @@ pub fn hot_lane(tick:u64,stage:u32)->i32{((tick/240+stage as u64)%3)as i32}
 pub fn red_signal(tick:u64,stage:u32)->bool{stage!=1&&(tick+stage as u64*23)%240<75}
 pub fn signal_gap(pos:f32,line:f32,red:bool)->f32{if red&&pos<line{(line-pos-0.5).max(0.)}else{f32::INFINITY}}
 #[derive(Clone,Debug,Default,Serialize,Deserialize)]
-pub struct Flow{pub score:u64,pub combo:u32,pub best_combo:u32,pub combo_until:u64,pub released:u32,pub wave_released:u32,pub horn_kills:u32,pub bosses:u32,pub criticals:u32,pub salvage:u32,pub evolutions:u32,pub intervention_until:[u64;3],pub last_event:String}
+pub struct Flow{pub breakers:u32,pub score:u64,pub combo:u32,pub best_combo:u32,pub combo_until:u64,pub released:u32,pub wave_released:u32,pub horn_kills:u32,pub bosses:u32,pub criticals:u32,pub salvage:u32,pub evolutions:u32,pub intervention_until:[u64;3],pub last_event:String}
 impl Flow{
  pub fn expire(&mut self,t:u64){if t>=self.combo_until{self.combo=0;}}
  pub fn kill(&mut self,t:u64,rank:u8,horn:bool,precision:bool){self.expire(t);self.combo+=1;self.best_combo=self.best_combo.max(self.combo);self.combo_until=t+120;self.horn_kills+=horn as u32;self.bosses+=(rank==2)as u32;let base=match rank{2=>800,1=>250,_=>100};self.score+=((base+if horn{25}else{0}+if precision{50}else{0})*(100+15*self.combo.min(10))/100)as u64;self.last_event=if self.combo>=2{format!("{}x COMBO!",self.combo)}else if precision{"LAST SECOND!".into()}else{"VALID HIT".into()};}
