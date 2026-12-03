@@ -1,0 +1,3 @@
+# V0.9.1 balance intervention
+Measured V0.8.1 baseline: 1000 simulations, stall 116/125 wins, risk-managed 111/125, all-skills 103/125, frequent honk 29/125. The stall advantage is a release blocker.
+Changes: traffic admissions consume finite credits; forward distance earns credits, checkpoint completion adds four; formation batches are atomic and require sufficient supply. Deliberate brake in a free lane consumes pressure budget, ordinary red-light waiting remains exempt. End score penalizes avoidable idling and values time saved. Horn counter pressure scales with adjacent vehicles (minimum 6 at standard before armor), remains restricted to the player's committed horn. No claim about balance before repeat audit.
