@@ -1,0 +1,51 @@
+name: Bevy 0.20 build and real render
+on:
+  push:
+    branches: [bevy-0.20, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      WGPU_BACKEND: vulkan
+      XDG_RUNTIME_DIR: /tmp/duche-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Vulkan software renderer and display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers xvfb xauth
+          mkdir -p "$XDG_RUNTIME_DIR" screenshots
+          chmod 700 "$XDG_RUNTIME_DIR"
+      - name: Test authoritative rules
+        run: cargo test -p nemesis-core
+      - name: Compile Bevy client and server
+        run: cargo build --workspace
+      - name: Render gameplay screenshots
+        shell: bash
+        run: |
+          xvfb-run -a -s "-screen 0 1280x720x24" bash -c '
+            target/debug/nemesis-client --capture > screenshots/runtime.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 180); do
+              if ! kill -0 "$pid" 2>/dev/null; then cat screenshots/runtime.log; exit 1; fi
+              if [ -s screenshots/duche-04.png ]; then break; fi
+              sleep 2
+            done
+            kill "$pid" || true
+            wait "$pid" || true
+            test -s screenshots/duche-01.png && test -s screenshots/duche-02.png && test -s screenshots/duche-03.png && test -s screenshots/duche-04.png
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: duche-real-gameplay-screenshots
+          path: screenshots/
+          if-no-files-found: error

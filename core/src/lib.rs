@@ -49,7 +49,7 @@ impl World {
  if horn_active {if let Some(i)=front{
  // Reaction never teleports a car or opens a violation without an actual behavior.
  self.pressured=true;
- if self.cars[i].behavior.is_none(){self.cars[i].cruise=self.cars[i].cruise.max(36.);}
+ // Safe acceleration is applied only during the horn below.
  if self.tick==self.horn_until-23 && self.cars[i].can_misbehave && self.roll(100)<35 {
  self.cars[i].horn_until=self.tick+18;self.cars[i].horn_next=self.tick+90;
  }
@@ -90,7 +90,7 @@ impl World {
  if d!=0&&self.tick>=self.next_lane&&!self.cars.iter().any(|c|c.lane==dest&&(c.pos-self.pos).abs()<48.){self.player_lane=dest;self.next_lane=self.tick+9;}
  self.player_x+=(self.player_lane as f32-self.player_x)*0.25;
  let snapshot=self.cars.clone();
- for c in &mut self.cars{let desired=match c.behavior{Some(Behavior::BrakeCheck|Behavior::Block)=>0.,Some(Behavior::WrongWay)=>-22.,_=>c.cruise};let mut delta=desired*DT;
+ for c in &mut self.cars{let desired=match c.behavior{Some(Behavior::BrakeCheck|Behavior::Block)=>0.,Some(Behavior::WrongWay)=>-22.,_=>if horn_active&&front.is_some_and(|i|snapshot[i].id==c.id){c.cruise.max(36.)}else{c.cruise}};let mut delta=desired*DT;
  if delta>=0.{let mut gap=f32::INFINITY;for o in &snapshot{if o.id!=c.id&&o.lane==c.lane&&o.pos>c.pos{gap=gap.min(o.pos-c.pos);}}if c.lane==self.player_lane&&self.pos>c.pos{gap=gap.min(self.pos-c.pos);}delta=delta.min((gap-42.).max(0.)*0.45);}
  else{let mut gap=f32::INFINITY;for o in &snapshot{if o.id!=c.id&&o.lane==c.lane&&o.pos<c.pos{gap=gap.min(c.pos-o.pos);}}if c.lane==self.player_lane&&self.pos<c.pos{gap=gap.min(c.pos-self.pos);}delta=delta.max(-((gap-42.).max(0.))*0.45);}
  c.pos+=delta;c.speed=delta/DT;c.x+=(c.lane as f32-c.x)*0.25;}
