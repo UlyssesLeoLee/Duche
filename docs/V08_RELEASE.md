@@ -1,0 +1,7 @@
+# DUCHE V0.8 / Solo release work
+- Seeded traffic formations add actual vehicles in safe unoccupied slots; bottleneck, column, pack, weave, relief. Relief accelerates non-violating traffic when safe, never grants damage permission. 
+- Gridlock Breaker: every 3 credited releases within a sector grants score, scrap and energy. This groups verified queue descendants but is not yet a strict per-intervention counterfactual. 
+- Horn response grants energy when NPC actually responds; horn exposure is unchanged. Auto basic fire defaults on, T toggles. Difficulty selectable with G in garage; trip and jam budgets vary.
+- Six weapon assemblies and in-flight pending missile/rail visual markers, source-origin impact validation, shotgun cone filter, 3 mastery tiers after evolution. Weapon-model assemblies remain procedural; physical collision/occlusion, bespoke mesh and effects not complete.
+- Added original generated WAV cues, local run statistics (no stat advantage), signal line/lamps, added roadside geometry. Audio skipped in capture mode; no physical-device test yet.
+- Balance audit runs 8 distinct policies x125 seeds, reporting outcomes, not forcing a win target. Tests cover formation immunity, mastery and energy. Remaining gaps: full visual parity, vehicle class models, true equipment inventory/synergies, per-event attribution, detailed map assets, full input/accessibility, persistent unlocks, player tests, recorded complete runs. The release gate remains open until verified. 

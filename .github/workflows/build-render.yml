@@ -43,6 +43,11 @@ jobs:
         run: |
           set -o pipefail
           cargo run -p nemesis-server --bin solo-sim | tee screenshots/solo.log
+      - name: Multi-policy balance audit (1000 real simulations)
+        run: |
+          set -o pipefail
+          cargo run --release -p nemesis-server --bin balance-audit -- 125 | tee screenshots/balance.log
+          grep -q 'AUDIT_CASES=1000' screenshots/balance.log
       - name: Render gameplay screenshots
         shell: bash
         run: |
