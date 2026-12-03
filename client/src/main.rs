@@ -46,7 +46,7 @@ fn car(cmd:&mut Commands,a:&Art,p:Vec3,paint:Handle<StandardMaterial>,player:boo
 fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<StandardMaterial>>){
  let a=Art{cube:meshes.add(Cuboid::new(1.,1.,1.)),sphere:meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),ring:meshes.add(Torus::new(0.8,1.0)),ink:mat(&mut ms,Color::srgb(0.04,0.05,0.08)),road:mat(&mut ms,Color::srgb(0.16,0.19,0.26)),yellow:glow(&mut ms,1.6,0.9,0.17),white:glow(&mut ms,2.1,2.5,2.7),blue:mat(&mut ms,Color::srgb(0.04,0.64,0.82)),red:glow(&mut ms,3.4,0.16,0.07),glass:mat(&mut ms,Color::srgb(0.08,0.20,0.32)),rubber:mat(&mut ms,Color::srgb(0.03,0.035,0.05)),gold:glow(&mut ms,2.2,1.1,0.10),flare:glow(&mut ms,6.,1.5,0.13),smoke:mat(&mut ms,Color::srgb(0.22,0.13,0.26)),paint:[(0.78,0.47,0.2),(0.35,0.51,0.68),(0.66,0.66,0.52),(0.43,0.27,0.53),(0.46,0.64,0.57)].into_iter().map(|(r,g,b)|mat(&mut ms,Color::srgb(r,g,b))).collect(),outline:ms.add(StandardMaterial{base_color:Color::srgb(0.018,0.02,0.035),unlit:true,cull_mode:Some(Face::Front),..default()})};
  cmd.spawn((Camera3d::default(),Hdr,Bloom::default(),Transform::from_xyz(11.,21.,21.).looking_at(Vec3::new(0.,0.,-10.),Vec3::Y),Follow));
- cmd.spawn((DirectionalLight{illuminance:18000.,shadows_enabled:true,..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.86,-0.7,0.))));
+ cmd.spawn((DirectionalLight{illuminance:18000.,shadow_maps_enabled:true,..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.86,-0.7,0.))));
  cmd.spawn((PointLight{intensity:170000.,range:70.,color:Color::srgb(0.15,0.55,1.),..default()},Transform::from_xyz(-13.,10.,-14.)));
  block(&mut cmd,&a,Vec3::new(0.,-0.33,-105.),Vec3::new(18.,0.5,270.),a.road.clone());
  for x in [-8.9,8.9]{block(&mut cmd,&a,Vec3::new(x,0.15,-100.),Vec3::new(0.55,0.44,260.),a.ink.clone());block(&mut cmd,&a,Vec3::new(x,0.41,-100.),Vec3::new(0.12,0.055,260.),a.yellow.clone());}
@@ -54,7 +54,7 @@ fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  for side in [-1.,1.]{let h=4.+((i*13)%17) as f32;let x=side*(13.+(i%3) as f32*2.3);block(&mut cmd,&a,Vec3::new(x,h*0.5-0.3,z),Vec3::new(4.,h,5.8),a.ink.clone());for k in 0..(h as usize/2){block(&mut cmd,&a,Vec3::new(x-side*2.03,k as f32*2.+1.,z),Vec3::new(0.09,0.30,3.8),if i%3==0{a.gold.clone()}else{a.blue.clone()});}}}
  let player=car(&mut cmd,&a,Vec3::ZERO,a.blue.clone(),true);cmd.entity(player).insert(Player);
  let ring=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.17,0.).with_scale(Vec3::splat(2.4)),Visibility::Hidden,HornRing)).id();cmd.entity(player).add_child(ring);
- cmd.spawn((Text::new("DUCHE"),TextFont{font_size:24.,..default()},TextColor(Color::srgb(1.,0.9,0.7)),Node{position_type:PositionType::Absolute,left:Val::Px(22.),top:Val::Px(20.),..default()},Hud));
+ cmd.spawn((Text::new("DUCHE"),TextFont{font_size:bevy::text::FontSize::Px(24.),..default()},TextColor(Color::srgb(1.,0.9,0.7)),Node{position_type:PositionType::Absolute,left:Val::Px(22.),top:Val::Px(20.),..default()},Hud));
  cmd.insert_resource(a);
 }
 fn step(keys:Res<ButtonInput<KeyCode>>,mut game:ResMut<Game>){
