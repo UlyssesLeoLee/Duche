@@ -1,0 +1,2 @@
+# V1.2 review and HUD
+Nine newly authored antialiased 224px UI sprites, actual responsive global UI scale, joystick coordinates scale with UI. Review states are serialized by a genuine successful core run, and rendered using the Bevy client with simulation held for evidence. Capture mode is intentionally silent. State snapshots are evidence of individual mechanics, not a continuous gameplay recording. The gate checks phase, size, contrast and engine errors; manual visual assessment is still required.
