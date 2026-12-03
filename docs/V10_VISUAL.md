@@ -1,0 +1,2 @@
+# Visual pass: real geometry
+Road-aligned perspective camera, no lateral roll. Custom longitudinal sectional hull and tapered cabin meshes; wheel arches, door trim, mirrors, bumpers and lights. Lower daylight intensity, darker street palette, pavement joints, cracks, railings, foliage clusters, hazard blocks, rooftop detail. Green signal and player halo. This is a procedural geometry pass, not final AAA art; acceptance requires actual rendered comparison.

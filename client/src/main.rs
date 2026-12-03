@@ -1,4 +1,4 @@
-use bevy::{prelude::*, camera::{Hdr,ScalingMode}, post_process::bloom::Bloom, render::view::window::screenshot::{Screenshot,save_to_disk}, render::render_resource::Face};
+use bevy::{prelude::*, camera::Hdr, post_process::bloom::Bloom, render::view::window::screenshot::{Screenshot,save_to_disk}, render::render_resource::Face};
 use nemesis_core::{World as Sim, Input,Rank,catalog::Vehicle};
 mod garage;
 mod arsenal;
@@ -23,9 +23,10 @@ use std::{collections::HashMap,io::{BufRead,BufReader,Write},net::TcpStream,time
 #[derive(Component)]struct Scrap(u64);
 #[derive(Component)]struct Flash{life:f32,v:Vec3,expand:f32}
 #[derive(Component)]struct HornRing;
+#[derive(Component)]struct PlayerAura;
 #[derive(Component)]struct HighBeam;
 #[derive(Component)]struct Body;
-#[derive(Resource)]struct Art{cube:Handle<Mesh>,sphere:Handle<Mesh>,ring:Handle<Mesh>,ink:Handle<StandardMaterial>,road:Handle<StandardMaterial>,yellow:Handle<StandardMaterial>,white:Handle<StandardMaterial>,blue:Handle<StandardMaterial>,red:Handle<StandardMaterial>,glass:Handle<StandardMaterial>,rubber:Handle<StandardMaterial>,gold:Handle<StandardMaterial>,flare:Handle<StandardMaterial>,smoke:Handle<StandardMaterial>,paint:Vec<Handle<StandardMaterial>>,outline:Handle<StandardMaterial>,tire:Handle<Mesh>,rim:Handle<Mesh>,cabin:Handle<Mesh>,chassis:Handle<Mesh>,toons:HashMap<AssetId<StandardMaterial>,Handle<InkMaterial>>}
+#[derive(Resource)]struct Art{cube:Handle<Mesh>,sphere:Handle<Mesh>,ring:Handle<Mesh>,ink:Handle<StandardMaterial>,road:Handle<StandardMaterial>,yellow:Handle<StandardMaterial>,white:Handle<StandardMaterial>,blue:Handle<StandardMaterial>,red:Handle<StandardMaterial>,glass:Handle<StandardMaterial>,rubber:Handle<StandardMaterial>,gold:Handle<StandardMaterial>,flare:Handle<StandardMaterial>,smoke:Handle<StandardMaterial>,paint:Vec<Handle<StandardMaterial>>,outline:Handle<StandardMaterial>,tire:Handle<Mesh>,rim:Handle<Mesh>,cabin:Handle<Mesh>,chassis:Handle<Mesh>,hulls:Vec<Handle<Mesh>>,cabins:Vec<Handle<Mesh>>,green:Handle<StandardMaterial>,toons:HashMap<AssetId<StandardMaterial>,Handle<InkMaterial>>}
 fn main(){
  let capture=std::env::args().any(|s|s=="--capture");let net=std::env::args().find_map(|a|a.strip_prefix("--server=").map(str::to_owned)).map(|a|{let s=TcpStream::connect(a).expect("connect");s.set_nodelay(true).unwrap();s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();BufReader::new(s)});
  App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0,menu:!capture,selected:Vehicle::Vanguard,auto_fire:true,difficulty:Difficulty::Standard}).insert_resource(Time::<Fixed>::from_hz(30.))
@@ -45,20 +46,22 @@ fn sculpt(cmd:&mut Commands,a:&Art,parent:Entity,mesh:Handle<Mesh>,p:Vec3,s:Vec3
  let e=shape(cmd,a,mesh,p,s,m);cmd.entity(e).insert(Transform::from_translation(p).with_rotation(rot).with_scale(s));cmd.entity(parent).add_child(e);e
 }
 fn car(cmd:&mut Commands,a:&Art,p:Vec3,paint:Handle<StandardMaterial>,player:bool,variant:u8)->Entity{
- let root=cmd.spawn(Transform::from_translation(p)).id();
+ let root=cmd.spawn(Transform::from_translation(p)).id();let vi=variant as usize%5;
  let stretch=if player{1.03}else{[1.0,0.91,1.12,0.95,1.23][variant as usize%5]};let height=if player{0.88}else{[1.0,0.81,1.18,0.75,1.48][variant as usize%5]};
- sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(0.,0.57,0.),Vec3::new(2.12,0.86,4.2*stretch),paint.clone(),Quat::IDENTITY,true);
+ sculpt(cmd,a,root,a.hulls[vi].clone(),Vec3::new(0.,0.64,0.),Vec3::new(2.28,0.96,4.36*stretch),paint.clone(),Quat::IDENTITY,true);
  for side in [-1.,1.]{for z in [-1.31,1.31]{sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(side*0.94,0.72,z*stretch),Vec3::new(0.46,0.58,1.04),paint.clone(),Quat::IDENTITY,true);}part(cmd,a,root,Vec3::new(side*1.06,0.67,0.),Vec3::new(0.09,0.13,1.9),a.ink.clone(),false);}
- let body=part(cmd,a,root,Vec3::new(0.,0.99,-0.84),Vec3::new(1.94,0.25,1.77),paint.clone(),true);cmd.entity(body).insert(Body);
- sculpt(cmd,a,root,a.cabin.clone(),Vec3::new(0.,1.25*height,0.36),Vec3::new(1.78,0.86*height,2.06*stretch),a.glass.clone(),Quat::IDENTITY,true);
- sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(0.,1.64*height,0.49),Vec3::new(1.35,0.15,1.40*stretch),paint.clone(),Quat::IDENTITY,true);
+ let body=sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(0.,1.03,-1.13*stretch),Vec3::new(1.78,0.15,1.52*stretch),paint.clone(),Quat::from_rotation_x(-0.04),false);cmd.entity(body).insert(Body);
+ sculpt(cmd,a,root,a.cabins[vi].clone(),Vec3::new(0.,1.31*height,0.14),Vec3::new(1.91,0.87*height,2.40*stretch),a.glass.clone(),Quat::IDENTITY,true);
+ sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(0.,1.70*height,0.15),Vec3::new(1.45,0.105,1.13*stretch),paint.clone(),Quat::IDENTITY,true);
  for x in [-0.91,0.91]{part(cmd,a,root,Vec3::new(x,1.20,0.45),Vec3::new(0.07,0.63,0.13),a.ink.clone(),false);part(cmd,a,root,Vec3::new(x*1.12,0.92,-0.65),Vec3::new(0.25,0.20,0.34),paint.clone(),true);}
+ for x in [-0.85,0.85]{for z in [-0.22,0.60]{part(cmd,a,root,Vec3::new(x,1.28*height,z*stretch),Vec3::new(0.055,0.27*height,0.075),paint.clone(),false);}part(cmd,a,root,Vec3::new(x*1.24,0.87,0.40),Vec3::new(0.07,0.065,0.43),a.ink.clone(),false);}
  part(cmd,a,root,Vec3::new(0.,0.76,-2.1*stretch),Vec3::new(0.9,0.32,0.08),a.ink.clone(),true);
  part(cmd,a,root,Vec3::new(0.,0.55,2.03),Vec3::new(2.12,0.28,0.18),a.ink.clone(),false);
  part(cmd,a,root,Vec3::new(0.,0.47,-2.06),Vec3::new(2.12,0.25,0.19),a.ink.clone(),false);
  for x in [-1.,1.]{for z in [-1.31,1.31]{sculpt(cmd,a,root,a.tire.clone(),Vec3::new(x,0.45,z*stretch),Vec3::ONE,a.rubber.clone(),Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),true);sculpt(cmd,a,root,a.rim.clone(),Vec3::new(x*1.16,0.45,z*stretch),Vec3::ONE,a.ink.clone(),Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),false);}
- part(cmd,a,root,Vec3::new(x*0.68,0.75,-2.07),Vec3::new(0.42,0.19,0.09),a.white.clone(),false);
- part(cmd,a,root,Vec3::new(x*0.73,0.77,2.08),Vec3::new(0.37,0.16,0.08),a.red.clone(),false);}
+ part(cmd,a,root,Vec3::new(x*0.71,0.81,-2.12*stretch),Vec3::new(0.43,0.18,0.095),a.white.clone(),false);
+ part(cmd,a,root,Vec3::new(x*0.74,0.81,2.12*stretch),Vec3::new(0.42,0.18,0.09),a.red.clone(),false);}
+ part(cmd,a,root,Vec3::new(0.,0.64,2.18*stretch),Vec3::new(0.55,0.23,0.04),a.white.clone(),false);for x in [-0.62,0.62]{part(cmd,a,root,Vec3::new(x,0.39,2.14*stretch),Vec3::new(0.22,0.14,0.23),a.ink.clone(),false);}
  if player{for x in [-0.91,0.91]{for z in [-1.36,1.36]{sculpt(cmd,a,root,a.chassis.clone(),Vec3::new(x,0.91,z),Vec3::new(0.65,0.38,1.05),a.gold.clone(),Quat::IDENTITY,true);}part(cmd,a,root,Vec3::new(x*0.60,0.85,2.13),Vec3::new(0.29,0.24,0.30),a.blue.clone(),true);}
  part(cmd,a,root,Vec3::new(0.,1.8,0.32),Vec3::new(1.47,0.35,1.5),a.ink.clone(),true);
  part(cmd,a,root,Vec3::new(0.,2.08,0.2),Vec3::new(0.95,0.45,1.1),a.blue.clone(),true);
@@ -68,17 +71,17 @@ fn car(cmd:&mut Commands,a:&Art,p:Vec3,paint:Handle<StandardMaterial>,player:boo
  root
 }
 fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<StandardMaterial>>,mut inks:ResMut<Assets<InkMaterial>>){
- let mut a=Art{toons:HashMap::new(),tire:meshes.add(Cylinder::new(0.46,0.36)),rim:meshes.add(Cylinder::new(0.28,0.08)),cabin:meshes.add(streets::beveled(0.72,0.58)),chassis:meshes.add(streets::beveled(0.90,0.85)),cube:meshes.add(Cuboid::new(1.,1.,1.)),sphere:meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),ring:meshes.add(Torus::new(0.8,1.0)),ink:mat(&mut ms,Color::srgb(0.04,0.05,0.08)),road:mat(&mut ms,Color::srgb(0.16,0.19,0.26)),yellow:glow(&mut ms,1.6,0.9,0.17),white:glow(&mut ms,2.1,2.5,2.7),blue:mat(&mut ms,Color::srgb(0.04,0.64,0.82)),red:glow(&mut ms,3.4,0.16,0.07),glass:mat(&mut ms,Color::srgb(0.08,0.20,0.32)),rubber:mat(&mut ms,Color::srgb(0.03,0.035,0.05)),gold:glow(&mut ms,2.2,1.1,0.10),flare:glow(&mut ms,6.,1.5,0.13),smoke:mat(&mut ms,Color::srgb(0.22,0.13,0.26)),paint:[(0.78,0.47,0.2),(0.35,0.51,0.68),(0.66,0.66,0.52),(0.43,0.27,0.53),(0.46,0.64,0.57)].into_iter().map(|(r,g,b)|mat(&mut ms,Color::srgb(r,g,b))).collect(),outline:ms.add(StandardMaterial{base_color:Color::srgb(0.018,0.02,0.035),unlit:true,cull_mode:Some(Face::Front),..default()})};
+ let mut a=Art{toons:HashMap::new(),hulls:(0..5).map(|i|meshes.add(streets::shell(i,false))).collect(),cabins:(0..5).map(|i|meshes.add(streets::shell(i,true))).collect(),green:glow(&mut ms,0.12,2.1,0.27),tire:meshes.add(Cylinder::new(0.46,0.36)),rim:meshes.add(Cylinder::new(0.28,0.08)),cabin:meshes.add(streets::beveled(0.72,0.58)),chassis:meshes.add(streets::beveled(0.90,0.85)),cube:meshes.add(Cuboid::new(1.,1.,1.)),sphere:meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),ring:meshes.add(Torus::new(0.8,1.0)),ink:mat(&mut ms,Color::srgb(0.04,0.05,0.08)),road:mat(&mut ms,Color::srgb(0.16,0.19,0.26)),yellow:glow(&mut ms,1.6,0.9,0.17),white:glow(&mut ms,2.1,2.5,2.7),blue:mat(&mut ms,Color::srgb(0.04,0.64,0.82)),red:glow(&mut ms,3.4,0.16,0.07),glass:ms.add(StandardMaterial{base_color:Color::srgb(0.045,0.075,0.13),perceptual_roughness:0.42,metallic:0.12,..default()}),rubber:mat(&mut ms,Color::srgb(0.03,0.035,0.05)),gold:glow(&mut ms,2.2,1.1,0.10),flare:glow(&mut ms,6.,1.5,0.13),smoke:mat(&mut ms,Color::srgb(0.22,0.13,0.26)),paint:[(0.69,0.28,0.075),(0.12,0.30,0.58),(0.58,0.57,0.53),(0.60,0.11,0.13),(0.21,0.37,0.32)].into_iter().map(|(r,g,b)|mat(&mut ms,Color::srgb(r,g,b))).collect(),outline:ms.add(StandardMaterial{base_color:Color::srgb(0.018,0.02,0.035),unlit:true,cull_mode:Some(Face::Front),..default()})};
  for m in [&a.road,&a.ink,&a.blue,&a.glass,&a.rubber,&a.smoke].into_iter().chain(a.paint.iter()){if let Some(base)=ms.get(m){a.toons.insert(m.id(),inks.add(InkMaterial{base:base.clone(),extension:InkExtension{steps:6}}));}}
- cmd.spawn((Camera3d::default(),Projection::from(OrthographicProjection{scaling_mode:ScalingMode::FixedVertical{viewport_height:29.},..OrthographicProjection::default_3d()}),Hdr,Bloom::default(),Transform::from_xyz(0.,31.,20.).looking_at(Vec3::new(0.,0.,-5.),Vec3::Y),Follow));
- cmd.spawn((DirectionalLight{illuminance:27000.,shadow_maps_enabled:true,..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.86,-0.7,0.))));
- cmd.spawn((PointLight{intensity:170000.,range:70.,color:Color::srgb(0.15,0.55,1.),..default()},Transform::from_xyz(-13.,10.,-14.)));
+ cmd.spawn((Camera3d::default(),Projection::from(PerspectiveProjection{fov:0.64,..default()}),Hdr,Bloom::default(),Transform::from_xyz(0.,23.,17.).looking_at(Vec3::new(0.,0.,-6.5),Vec3::Y),Follow));
+ cmd.spawn((DirectionalLight{illuminance:15500.,shadow_maps_enabled:true,..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.86,-0.7,0.))));
+ cmd.spawn((PointLight{intensity:50000.,range:38.,color:Color::srgb(0.15,0.55,1.),..default()},Transform::from_xyz(-13.,10.,-14.)));
  block(&mut cmd,&a,Vec3::new(0.,-0.33,-105.),Vec3::new(18.,0.5,270.),a.road.clone());
  streets::decorate(&mut cmd,&a,&mut ms,&mut meshes);
  for x in [-8.9,8.9]{block(&mut cmd,&a,Vec3::new(x,0.15,-100.),Vec3::new(0.55,0.44,260.),a.ink.clone());block(&mut cmd,&a,Vec3::new(x,0.41,-100.),Vec3::new(0.12,0.055,260.),a.yellow.clone());}
  for i in 0..30{let z=20.-i as f32*7.;for x in [-2.8,2.8]{let e=block(&mut cmd,&a,Vec3::new(x,0.01,z),Vec3::new(0.12,0.025,2.9),a.white.clone());cmd.entity(e).insert(RoadStrip(z));}
  } // Roadside decoration is generated in streets::decorate.
- let player=car(&mut cmd,&a,Vec3::ZERO,a.blue.clone(),true,0);cmd.entity(player).insert(Player);
+ let player=car(&mut cmd,&a,Vec3::ZERO,a.blue.clone(),true,0);cmd.entity(player).insert(Player);let e=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.green.clone()),Transform::from_xyz(0.,0.10,0.).with_scale(Vec3::new(1.72,0.14,2.18)),PlayerAura)).id();cmd.entity(player).add_child(e);
  for x in [-0.68,0.68]{let e=cmd.spawn((SpotLight{intensity:380000.,range:32.,outer_angle:0.33,inner_angle:0.20,color:Color::srgb(0.8,0.92,1.),..default()},Transform::from_xyz(x,0.83,-2.2).looking_to(Vec3::new(0.,-0.12,-1.),Vec3::Y),Visibility::Hidden,HighBeam)).id();cmd.entity(player).add_child(e);}
  let ring=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.17,0.).with_scale(Vec3::splat(2.4)),Visibility::Hidden,HornRing)).id();cmd.entity(player).add_child(ring);
  cmd.insert_resource(a);
@@ -113,7 +116,7 @@ fn visuals(mut cmd:Commands,a:Res<Art>,mut game:ResMut<Game>,mut player:Query<&m
  if h.killed{for scale in [1.,1.7]{cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.flare.clone()),Transform::from_translation(dst-Vec3::Y*0.5).with_scale(Vec3::new(scale,0.09,scale)),Flash{life:0.55,v:Vec3::ZERO,expand:7.}));}cmd.spawn((PointLight{intensity:240000.,range:19.,color:Color::srgb(1.,0.3,0.04),..default()},Transform::from_translation(dst+Vec3::Y),Flash{life:0.23,v:Vec3::ZERO,expand:0.}));for i in 0..5{cmd.spawn((Mesh3d(a.sphere.clone()),MeshMaterial3d(a.smoke.clone()),Transform::from_translation(dst+Vec3::new(i as f32*0.2,0.3,0.)).with_scale(Vec3::splat(0.6)),Flash{life:0.8,v:Vec3::Y*(1.5+i as f32*0.15),expand:1.8}));}}
  }
  }
- for mut tr in &mut camera{let x=p.x*0.24;*tr=Transform::from_xyz(x,31.,20.).looking_at(Vec3::new(x,0.,-5.),Vec3::Y);}
+ for mut tr in &mut camera{let x=p.x*0.24;*tr=Transform::from_xyz(x,23.,17.).looking_at(Vec3::new(x,0.,-6.5),Vec3::Y);}
  let tick=sim.tick;game.last_tick=tick;
 }
 fn fx(mut cmd:Commands,time:Res<Time>,mut q:Query<(Entity,&mut Flash,&mut Transform)>){let dt=time.delta_secs().min(0.1);for(e,mut f,mut t)in &mut q{f.life-=dt;if f.life<=0.{cmd.entity(e).despawn();continue;}t.translation+=f.v*dt;if f.expand>0.{t.scale.x+=f.expand*dt;t.scale.z+=f.expand*dt;}}}
