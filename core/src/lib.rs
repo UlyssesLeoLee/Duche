@@ -13,17 +13,17 @@ impl Car {pub fn vulnerable(&self,tick:u64)->bool {self.hp>0&&(tick<self.horn_un
 #[derive(Clone,Debug,Serialize,Deserialize)]
 pub struct Part {pub id:u64,pub lane:i32,pub pos:f32,pub value:u32}
 #[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct Hit {pub x:f32,pub pos:f32,pub source_x:f32,pub source_pos:f32,pub killed:bool}
+pub struct Hit {pub x:f32,pub pos:f32,pub source_x:f32,pub source_pos:f32,pub killed:bool,pub kind:u8}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
 pub enum Upgrade {Damage,Rate,Range,Magnet,Multishot,Mobility}
 impl Upgrade {pub fn label(self)->&'static str{match self{Self::Damage=>"HEAVY CALIBER +16 DMG",Self::Rate=>"OVERCLOCK -2 TICKS",Self::Range=>"LONG SHOT +65 RANGE",Self::Magnet=>"SALVAGE MAGNET +48",Self::Multishot=>"SPLIT FIRE +1 TARGET",Self::Mobility=>"TURBO +12 SPEED"}}}
 #[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]
-pub struct Input {pub lane_delta:i32,pub fire:bool,pub choice:Option<usize>,pub restart:bool,pub horn:bool,#[serde(default)] pub flash:bool,#[serde(default)] pub burst:bool,#[serde(default)] pub rail:bool,#[serde(default)] pub throttle:i8}
+pub struct Input {pub lane_delta:i32,pub fire:bool,pub choice:Option<usize>,pub restart:bool,pub horn:bool,#[serde(default)] pub flash:bool,#[serde(default)] pub burst:bool,#[serde(default)] pub rail:bool,#[serde(default)] pub ultimate:bool,#[serde(default)] pub throttle:i8}
 #[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct World {pub flash_until:u64,pub flash_ready:u64,pub burst_ready:u64,pub rail_ready:u64,pub next_fire:u64,pub integrity:u32,pub horn_until:u64,pub horn_ready:u64,pub pressured:bool,pub retaliation:bool,pub seed:u64,rng:u64,pub tick:u64,pub player_lane:i32,pub player_x:f32,pub pos:f32,pub speed:f32,pub cars:Vec<Car>,pub parts:Vec<Part>,pub hits:Vec<Hit>,pub damage:u32,pub rate:u64,pub range:f32,pub magnet:f32,pub multishot:usize,pub max_speed:f32,pub scrap:u32,pub level:u32,pub choices:Vec<Upgrade>,pub stage:u32,pub destroyed:u32,pub jam_seconds:f32,pub delay:f32,pub ended:bool,pub won:bool,pub message:String,next_id:u64,next_lane:u64,next_spawn:u64}
+pub struct World {pub flash_until:u64,pub flash_ready:u64,pub burst_ready:u64,pub rail_ready:u64,pub ultimate_ready:u64,pub next_fire:u64,pub integrity:u32,pub horn_until:u64,pub horn_ready:u64,pub pressured:bool,pub retaliation:bool,pub seed:u64,rng:u64,pub tick:u64,pub player_lane:i32,pub player_x:f32,pub pos:f32,pub speed:f32,pub cars:Vec<Car>,pub parts:Vec<Part>,pub hits:Vec<Hit>,pub damage:u32,pub rate:u64,pub range:f32,pub magnet:f32,pub multishot:usize,pub max_speed:f32,pub scrap:u32,pub level:u32,pub choices:Vec<Upgrade>,pub stage:u32,pub destroyed:u32,pub jam_seconds:f32,pub delay:f32,pub ended:bool,pub won:bool,pub message:String,next_id:u64,next_lane:u64,next_spawn:u64}
 impl World {
  pub fn new(seed:u64)->Self{
- let mut w=Self{flash_until:0,flash_ready:0,burst_ready:0,rail_ready:0,integrity:100,horn_until:0,horn_ready:0,pressured:false,retaliation:false,seed,rng:seed.max(1),tick:0,player_lane:1,player_x:1.,pos:0.,speed:0.,cars:vec![],parts:vec![],hits:vec![],damage:24,rate:8,range:260.,magnet:100.,multishot:1,max_speed:75.,scrap:0,level:0,choices:vec![],stage:1,destroyed:0,jam_seconds:0.,delay:0.,ended:false,won:false,message:"WAIT FOR RED / HOLD SPACE".into(),next_id:1,next_fire:0,next_lane:0,next_spawn:0};
+ let mut w=Self{flash_until:0,flash_ready:0,burst_ready:0,rail_ready:0,ultimate_ready:0,integrity:100,horn_until:0,horn_ready:0,pressured:false,retaliation:false,seed,rng:seed.max(1),tick:0,player_lane:1,player_x:1.,pos:0.,speed:0.,cars:vec![],parts:vec![],hits:vec![],damage:24,rate:8,range:260.,magnet:100.,multishot:1,max_speed:75.,scrap:0,level:0,choices:vec![],stage:1,destroyed:0,jam_seconds:0.,delay:0.,ended:false,won:false,message:"WAIT FOR RED / HOLD SPACE".into(),next_id:1,next_fire:0,next_lane:0,next_spawn:0};
  for row in 0..5{for lane in 0..3{w.spawn(lane,85.+row as f32*85.);}}
  for c in &mut w.cars{if c.pos<180.{c.cruise=9.;}}
  w.cars[1].can_misbehave=true;w.cars[1].next=35;w
@@ -99,8 +99,9 @@ impl World {
  let gap=self.cars.iter().filter(|c|c.lane==self.player_lane&&c.pos>=self.pos).map(|c|c.pos-self.pos).fold(f32::INFINITY,f32::min);
  let requested=match input.throttle{-1=>0.,1=>self.max_speed*1.15,_=>self.max_speed};let move_by=(requested*DT).min((gap-48.).max(0.)*0.45);self.pos+=move_by;self.speed=move_by/DT;
  if self.speed<15.{self.jam_seconds+=DT;self.delay+=DT;}else{self.delay=(self.delay-DT*0.5).max(0.);}
- if input.rail&&self.tick>=self.rail_ready&&self.attack(3,1,self.range*1.6){self.rail_ready=self.tick+150;}
- if input.burst&&self.tick>=self.burst_ready&&self.attack(1,3,self.range*0.8){self.burst_ready=self.tick+90;}
+ if input.ultimate&&self.tick>=self.ultimate_ready&&self.attack(4,6,self.range*1.25,3){self.ultimate_ready=self.tick+600;}
+ if input.rail&&self.tick>=self.rail_ready&&self.attack(3,1,self.range*1.6,2){self.rail_ready=self.tick+150;}
+ if input.burst&&self.tick>=self.burst_ready&&self.attack(1,3,self.range*0.8,1){self.burst_ready=self.tick+90;}
  if input.fire&&self.tick>=self.next_fire{self.fire();}
  let mut fallen=vec![];self.cars.retain(|c|{if c.hp==0{fallen.push((c.lane,c.pos,c.max_hp));false}else{true}});
  for (lane,pos,hp) in fallen{let id=self.id();let value=1+(hp>=72) as u32+(self.roll(5)==0) as u32;self.parts.push(Part{id,lane,pos,value});self.destroyed+=1;}
@@ -112,9 +113,9 @@ impl World {
  if self.integrity==0{self.ended=true;self.won=false;}else if self.pos>=3250.{self.ended=true;self.won=true;}else if self.delay>=45.{self.ended=true;self.won=false;}
  }
  pub fn has_target(&self,range:f32)->bool{self.cars.iter().any(|c|c.vulnerable(self.tick)&&c.pos-self.pos>= -30.&&((c.x-self.player_x)*82.).hypot(c.pos-self.pos)<=range)}
- fn fire(&mut self){if self.attack(1,self.multishot,self.range){self.next_fire=self.tick+self.rate;}}
- fn attack(&mut self,mult:u32,count:usize,range:f32)->bool{let mut targets:Vec<(usize,f32)>=self.cars.iter().enumerate().filter_map(|(i,c)|{let dx=(c.x-self.player_x)*82.;let dy=c.pos-self.pos;let d=dx.hypot(dy);(c.vulnerable(self.tick)&&dy>= -30.&&d<=range).then_some((i,d))}).collect();targets.sort_by(|a,b|a.1.total_cmp(&b.1));if targets.is_empty(){return false;}
- for (i,_) in targets.into_iter().take(count){let c=&mut self.cars[i];c.hp=c.hp.saturating_sub(self.damage.saturating_mul(mult));self.hits.push(Hit{x:c.x,pos:c.pos,source_x:self.player_x,source_pos:self.pos,killed:c.hp==0});}self.message="VALID HIT / LIVE VIOLATION".into();true}
+ fn fire(&mut self){if self.attack(1,self.multishot,self.range,0){self.next_fire=self.tick+self.rate;}}
+ fn attack(&mut self,mult:u32,count:usize,range:f32,kind:u8)->bool{let mut targets:Vec<(usize,f32)>=self.cars.iter().enumerate().filter_map(|(i,c)|{let dx=(c.x-self.player_x)*82.;let dy=c.pos-self.pos;let d=dx.hypot(dy);(c.vulnerable(self.tick)&&dy>= -30.&&d<=range).then_some((i,d))}).collect();targets.sort_by(|a,b|a.1.total_cmp(&b.1));if targets.is_empty(){return false;}
+ for (i,_) in targets.into_iter().take(count){let c=&mut self.cars[i];c.hp=c.hp.saturating_sub(self.damage.saturating_mul(mult));self.hits.push(Hit{x:c.x,pos:c.pos,source_x:self.player_x,source_pos:self.pos,killed:c.hp==0,kind});}self.message="VALID HIT / LIVE VIOLATION".into();true}
  fn apply(&mut self,u:Upgrade){match u{Upgrade::Damage=>self.damage+=16,Upgrade::Rate=>self.rate=self.rate.saturating_sub(2).max(3),Upgrade::Range=>self.range+=65.,Upgrade::Magnet=>self.magnet+=48.,Upgrade::Multishot=>self.multishot=(self.multishot+1).min(3),Upgrade::Mobility=>self.max_speed+=12.};self.message=u.label().into();}
 }
 #[cfg(test)] mod tests{use super::*;
@@ -125,8 +126,9 @@ impl World {
  #[test] fn pause_for_upgrade(){let mut w=isolated();w.scrap=3;w.step(Input::default());assert_eq!(w.choices.len(),3);let t=w.tick;w.step(Input::default());assert_eq!(w.tick,t);w.step(Input{choice:Some(1),..Default::default()});assert!(w.choices.is_empty());}
  #[test] fn horn_is_attackable_only_during_window(){let mut w=isolated();w.cars[0].horn_until=2;let hp=w.cars[0].hp;w.step(Input{fire:true,..Default::default()});assert!(w.cars[0].hp<hp);let hp=w.cars[0].hp;w.next_fire=0;w.step(Input{fire:true,..Default::default()});assert_eq!(w.cars[0].hp,hp);}
  #[test] fn player_horn_commits_and_retal_only_during_horn(){let mut w=isolated();w.step(Input{horn:true,..Default::default()});assert!(w.horn_until>w.tick);assert!(w.pressured);let end=w.horn_until;for _ in 0..30{w.step(Input{horn:true,..Default::default()});}assert_eq!(w.horn_until,end);assert!(w.integrity<100);let hp=w.integrity;for _ in 0..30{w.step(Input::default());}assert_eq!(w.integrity,hp);}
- #[test] fn special_attacks_cannot_hit_normal_car(){let mut w=isolated();let hp=w.cars[0].hp;w.step(Input{burst:true,rail:true,flash:true,..Default::default()});assert_eq!(hp,w.cars[0].hp);assert_eq!(w.burst_ready,0);assert_eq!(w.rail_ready,0);assert!(w.flash_until>w.tick);}
+ #[test] fn special_attacks_cannot_hit_normal_car(){let mut w=isolated();let hp=w.cars[0].hp;w.step(Input{burst:true,rail:true,ultimate:true,flash:true,..Default::default()});assert_eq!(hp,w.cars[0].hp);assert_eq!(w.burst_ready,0);assert_eq!(w.rail_ready,0);assert_eq!(w.ultimate_ready,0);assert!(w.flash_until>w.tick);}
  #[test] fn rail_respects_window_and_cooldown(){let mut w=isolated();w.cars[0].horn_until=10;w.step(Input{rail:true,..Default::default()});assert_eq!(w.destroyed,1);assert!(w.rail_ready>w.tick);}
+ #[test] fn ultimate_preserves_normal_traffic(){let mut w=isolated();let mut other=w.cars[0].clone();other.id=999;other.lane=0;other.x=0.;other.pos=90.;w.cars.push(other);let hp=w.cars[1].hp;w.cars[0].horn_until=10;w.step(Input{ultimate:true,..Default::default()});assert_eq!(w.destroyed,1);assert_eq!(w.cars.iter().find(|c|c.id==999).unwrap().hp,hp);assert_eq!(w.hits[0].kind,3);assert!(w.ultimate_ready>w.tick);}
  #[test] fn brake_stops_player(){let mut w=isolated();w.step(Input{throttle:-1,..Default::default()});assert_eq!(w.pos,0.);}
  #[test] fn deterministic(){let mut a=World::new(123);let mut b=a.clone();for _ in 0..500{let i=Input{fire:true,..Default::default()};a.step(i);b.step(i);}assert_eq!(a.pos,b.pos);assert_eq!(a.destroyed,b.destroyed);}
 }
