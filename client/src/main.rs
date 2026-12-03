@@ -3,6 +3,8 @@ use nemesis_core::{World as Sim, Input};
 mod controls;
 mod ink;
 mod streets;
+mod world_hud;
+use bevy::asset::AssetId;
 use ink::{InkExtension,InkMaterial};
 mod moba_hud;
 use controls::{Control, setup_controls, update_controls};
@@ -23,7 +25,7 @@ fn main(){
  let capture=std::env::args().any(|s|s=="--capture");let net=std::env::args().find_map(|a|a.strip_prefix("--server=").map(str::to_owned)).map(|a|{let s=TcpStream::connect(a).expect("connect");s.set_nodelay(true).unwrap();s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();BufReader::new(s)});
  App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0}).insert_resource(Time::<Fixed>::from_hz(30.))
  .add_plugins(DefaultPlugins.set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / NEMESIS — HONK AT YOUR OWN RISK".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().add_systems(Startup,(setup,setup_controls,moba_hud::setup)).add_systems(PreUpdate,controls::drive).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,capture_frames).chain()).run();
+ .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().add_systems(Startup,(setup,setup_controls,moba_hud::setup,world_hud::setup)).add_systems(PreUpdate,controls::drive).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,world_hud::update,capture_frames).chain()).run();
 }
 fn mat(ms:&mut Assets<StandardMaterial>,c:Color)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:c,perceptual_roughness:0.8,metallic:0.05,..default()})}
 fn glow(ms:&mut Assets<StandardMaterial>,r:f32,g:f32,b:f32)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:Color::srgb(r.min(1.),g.min(1.),b.min(1.)),emissive:LinearRgba::rgb(r,g,b),unlit:true,..default()})}

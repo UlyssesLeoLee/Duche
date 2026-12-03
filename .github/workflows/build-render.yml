@@ -25,7 +25,7 @@ jobs:
       - name: Install Vulkan software renderer and display
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-xkb1 libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-xkb1 libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth python3-pil
           mkdir -p "$XDG_RUNTIME_DIR" screenshots
           chmod 700 "$XDG_RUNTIME_DIR"
           ldconfig -p | grep libxkbcommon-x11
@@ -51,6 +51,8 @@ jobs:
             wait "$pid" || true
             test -s screenshots/duche-01.png && test -s screenshots/duche-02.png && test -s screenshots/duche-03.png && test -s screenshots/duche-04.png
           '
+      - name: Reject black or incomplete screenshots
+        run: /usr/bin/python3 scripts/verify_capture.py
       - uses: actions/upload-artifact@v6
         if: always()
         with:
