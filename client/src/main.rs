@@ -1,5 +1,5 @@
 use bevy::{prelude::*, camera::{Hdr,ScalingMode}, post_process::bloom::Bloom, render::view::window::screenshot::{Screenshot,save_to_disk}, render::render_resource::Face};
-use nemesis_core::{World as Sim, Input,catalog::Vehicle};
+use nemesis_core::{World as Sim, Input,Rank,catalog::Vehicle};
 mod garage;
 mod controls;
 mod ink;
@@ -11,7 +11,7 @@ mod moba_hud;
 use controls::{Control, setup_controls, update_controls};
 use bevy::ui::Pressed;
 use std::{collections::HashMap,io::{BufRead,BufReader,Write},net::TcpStream,time::Duration};
-#[derive(Resource)]struct Game{sim:Sim,net:Option<BufReader<TcpStream>>,capture:bool,clock:u64,last_tick:u64,menu:bool,selected:Vehicle}
+#[derive(Resource)]struct Game{sim:Sim,net:Option<BufReader<TcpStream>>,capture:bool,clock:u64,last_tick:u64,menu:bool,selected:Vehicle,auto_fire:bool}
 #[derive(Component)]struct Traffic(u64);
 #[derive(Component)]struct Player;
 #[derive(Component)]struct Follow;
@@ -24,9 +24,9 @@ use std::{collections::HashMap,io::{BufRead,BufReader,Write},net::TcpStream,time
 #[derive(Resource)]struct Art{cube:Handle<Mesh>,sphere:Handle<Mesh>,ring:Handle<Mesh>,ink:Handle<StandardMaterial>,road:Handle<StandardMaterial>,yellow:Handle<StandardMaterial>,white:Handle<StandardMaterial>,blue:Handle<StandardMaterial>,red:Handle<StandardMaterial>,glass:Handle<StandardMaterial>,rubber:Handle<StandardMaterial>,gold:Handle<StandardMaterial>,flare:Handle<StandardMaterial>,smoke:Handle<StandardMaterial>,paint:Vec<Handle<StandardMaterial>>,outline:Handle<StandardMaterial>,tire:Handle<Mesh>,rim:Handle<Mesh>,cabin:Handle<Mesh>,chassis:Handle<Mesh>,toons:HashMap<AssetId<StandardMaterial>,Handle<InkMaterial>>}
 fn main(){
  let capture=std::env::args().any(|s|s=="--capture");let net=std::env::args().find_map(|a|a.strip_prefix("--server=").map(str::to_owned)).map(|a|{let s=TcpStream::connect(a).expect("connect");s.set_nodelay(true).unwrap();s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();BufReader::new(s)});
- App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0,menu:!capture,selected:Vehicle::Vanguard}).insert_resource(Time::<Fixed>::from_hz(30.))
+ App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0,menu:!capture,selected:Vehicle::Vanguard,auto_fire:false}).insert_resource(Time::<Fixed>::from_hz(30.))
  .add_plugins(DefaultPlugins.set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / NEMESIS — HONK AT YOUR OWN RISK".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().add_systems(Startup,(setup,setup_controls,moba_hud::setup,world_hud::setup,garage::setup)).add_systems(PreUpdate,controls::drive).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,world_hud::update,garage::update,capture_frames).chain()).run();
+ .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().add_systems(Startup,(setup,setup_controls,moba_hud::setup,world_hud::setup,garage::setup)).add_systems(PreUpdate,controls::drive).add_systems(Update,toggle_auto).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,world_hud::update,garage::update,capture_frames).chain()).run();
 }
 fn mat(ms:&mut Assets<StandardMaterial>,c:Color)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:c,perceptual_roughness:0.8,metallic:0.05,..default()})}
 fn glow(ms:&mut Assets<StandardMaterial>,r:f32,g:f32,b:f32)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:Color::srgb(r.min(1.),g.min(1.),b.min(1.)),emissive:LinearRgba::rgb(r,g,b),unlit:true,..default()})}
@@ -81,10 +81,11 @@ fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
 fn step(keys:Res<ButtonInput<KeyCode>>,buttons:Query<(&Control,Has<Pressed>)>,drive:Res<controls::Drive>,mut game:ResMut<Game>){
  let held=|c:Control|buttons.iter().any(|(b,p)|*b==c&&p);
  if game.menu{return;}game.clock+=1;let capture=game.capture;let t=game.clock;
- let mut input=Input{vehicle:if game.sim.tick==0{Some(game.selected)}else{None},lane_delta:if keys.pressed(KeyCode::KeyA)||drive.x < -0.28{-1}else if keys.pressed(KeyCode::KeyD)||drive.x > 0.28{1}else{0},fire:keys.pressed(KeyCode::Space)||held(Control::Fire),horn:keys.pressed(KeyCode::KeyH)||held(Control::Horn),flash:keys.pressed(KeyCode::KeyF)||held(Control::Flash),burst:keys.pressed(KeyCode::KeyQ)||held(Control::Burst),rail:keys.pressed(KeyCode::KeyE)||held(Control::Rail),ultimate:keys.pressed(KeyCode::KeyR)||held(Control::Ultimate),throttle:if keys.pressed(KeyCode::KeyS)||drive.y > 0.28{-1}else if keys.pressed(KeyCode::KeyW)||drive.y < -0.28{1}else{0},restart:keys.just_pressed(KeyCode::F5)||held(Control::Restart),choice:if keys.just_pressed(KeyCode::Digit1)||held(Control::Upgrade1){Some(0)}else if keys.just_pressed(KeyCode::Digit2)||held(Control::Upgrade2){Some(1)}else if keys.just_pressed(KeyCode::Digit3)||held(Control::Upgrade3){Some(2)}else{None}};
+ let mut input=Input{vehicle:if game.sim.tick==0{Some(game.selected)}else{None},lane_delta:if keys.pressed(KeyCode::KeyA)||drive.x < -0.28{-1}else if keys.pressed(KeyCode::KeyD)||drive.x > 0.28{1}else{0},fire:game.auto_fire||keys.pressed(KeyCode::Space)||held(Control::Fire),horn:keys.pressed(KeyCode::KeyH)||held(Control::Horn),flash:keys.pressed(KeyCode::KeyF)||held(Control::Flash),burst:keys.pressed(KeyCode::KeyQ)||held(Control::Burst),rail:keys.pressed(KeyCode::KeyE)||held(Control::Rail),ultimate:keys.pressed(KeyCode::KeyR)||held(Control::Ultimate),throttle:if keys.pressed(KeyCode::KeyS)||drive.y > 0.28{-1}else if keys.pressed(KeyCode::KeyW)||drive.y < -0.28{1}else{0},restart:keys.just_pressed(KeyCode::F5)||held(Control::Restart),choice:if keys.just_pressed(KeyCode::Digit1)||held(Control::Upgrade1){Some(0)}else if keys.just_pressed(KeyCode::Digit2)||held(Control::Upgrade2){Some(1)}else if keys.just_pressed(KeyCode::Digit3)||held(Control::Upgrade3){Some(2)}else{None}};
  if capture{input.fire=true;input.horn=(100..124).contains(&t);input.flash=(145..157).contains(&t);input.burst=(170..190).contains(&t);input.rail=(210..230).contains(&t);input.ultimate=(260..310).contains(&t);input.choice=Some(0);}
  if let Some(net)=game.net.as_mut(){let mut line=serde_json::to_string(&input).unwrap();line.push('\n');let mut response=String::new();if net.get_mut().write_all(line.as_bytes()).is_ok()&&net.read_line(&mut response).is_ok(){if let Ok(sim)=serde_json::from_str::<Sim>(&response){game.sim=sim;}}}else{game.sim.step(input);}
 }
+fn toggle_auto(keys:Res<ButtonInput<KeyCode>>,mut g:ResMut<Game>){if !g.menu&&keys.just_pressed(KeyCode::KeyT){g.auto_fire=!g.auto_fire;}}
 fn location(x:f32,pos:f32,base:f32)->Vec3{Vec3::new((x-1.)*5.6,0.,-(pos-base)*0.075)}
 fn visuals(mut cmd:Commands,a:Res<Art>,mut game:ResMut<Game>,mut player:Query<&mut Transform,(With<Player>,Without<Traffic>,Without<Scrap>,Without<RoadStrip>,Without<Follow>)>,mut cars:Query<(Entity,&Traffic,&mut Transform),(Without<Player>,Without<Scrap>,Without<RoadStrip>,Without<Follow>)>,mut scraps:Query<(Entity,&Scrap,&mut Transform),(Without<Player>,Without<Traffic>,Without<RoadStrip>,Without<Follow>)>,mut road:Query<(&RoadStrip,&mut Transform),(Without<Player>,Without<Traffic>,Without<Scrap>,Without<Follow>)>,mut camera:Query<&mut Transform,(With<Follow>,Without<Player>,Without<Traffic>,Without<Scrap>,Without<RoadStrip>)>,mut ring:Query<(&mut Visibility,&mut Transform),(With<HornRing>,Without<HighBeam>,Without<Player>,Without<Traffic>,Without<Scrap>,Without<RoadStrip>,Without<Follow>)>,mut beams:Query<&mut Visibility,(With<HighBeam>,Without<HornRing>)>){
  let sim=&game.sim;let p=location(sim.player_x,sim.pos,sim.pos);
@@ -93,7 +94,7 @@ fn visuals(mut cmd:Commands,a:Res<Art>,mut game:ResMut<Game>,mut player:Query<&m
  for(e,c,mut tr)in &mut cars{if let Some(s)=sim.cars.iter().find(|s|s.id==c.0){old.insert(c.0,e);tr.translation=location(s.x,s.pos,sim.pos);tr.rotation=Quat::from_rotation_y(if s.speed< -0.1{std::f32::consts::PI}else{(s.lane as f32-s.x)*0.35});
  // Red warning ring above currently vulnerable cars.
  }else{cmd.entity(e).despawn();}}
- for s in &sim.cars{if !old.contains_key(&s.id){let e=car(&mut cmd,&a,location(s.x,s.pos,sim.pos),a.paint[s.variant as usize%a.paint.len()].clone(),false,s.variant);cmd.entity(e).insert(Traffic(s.id));}
+ for s in &sim.cars{if !old.contains_key(&s.id){let e=car(&mut cmd,&a,location(s.x,s.pos,sim.pos),a.paint[s.variant as usize%a.paint.len()].clone(),false,s.variant);cmd.entity(e).insert(Traffic(s.id));if s.rank==Rank::Boss{cmd.entity(e).insert(Transform::from_translation(location(s.x,s.pos,sim.pos)).with_scale(Vec3::new(1.24,1.25,1.15)));}else if s.rank==Rank::Elite{cmd.entity(e).insert(Transform::from_translation(location(s.x,s.pos,sim.pos)).with_scale(Vec3::splat(1.10)));}}
  if s.vulnerable(sim.tick)&&game.last_tick!=sim.tick{let pos=location(s.x,s.pos,sim.pos)+Vec3::Y*0.12;cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.red.clone()),Transform::from_translation(pos).with_scale(Vec3::new(2.3,0.13,2.3)),Flash{life:0.038,v:Vec3::ZERO,expand:0.}));}}
  let mut old=HashMap::new();for(e,s,mut tr)in &mut scraps{if let Some(q)=sim.parts.iter().find(|q|q.id==s.0){old.insert(s.0,e);tr.translation=location(q.lane as f32,q.pos,sim.pos)+Vec3::Y*0.7;tr.rotate_y(0.08);}else{cmd.entity(e).despawn();}}
  for q in &sim.parts{if !old.contains_key(&q.id){let e=block(&mut cmd,&a,location(q.lane as f32,q.pos,sim.pos)+Vec3::Y*0.7,Vec3::splat(0.7),a.gold.clone());cmd.entity(e).insert(Scrap(q.id));}}

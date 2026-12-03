@@ -3,8 +3,8 @@ use bevy::{prelude::*,ui::Pressed,ui_widgets::Button,picking::hover::Hovered,tex
 use crate::Game;
 use bevy::{window::PrimaryWindow,input::touch::Touches,picking::Pickable};
 #[derive(Resource,Default)]pub(crate) struct Drive{pub x:f32,pub y:f32}
-#[derive(Component)]struct Thumb;
-#[derive(Component)]struct SkillIcon(Control);
+#[derive(Component)]pub(crate) struct Thumb;
+#[derive(Component)]pub(crate) struct SkillIcon(Control);
 #[derive(Component,Clone,Copy,PartialEq,Eq)]pub(crate) enum Control{Fire,Burst,Rail,Ultimate,Horn,Flash,Upgrade1,Upgrade2,Upgrade3,Restart}
 #[derive(Component)]pub(crate) struct ControlLabel(Control);
 fn circle(cmd:&mut Commands,assets:&AssetServer,c:Control,x:f32,y:f32,size:f32,caption:&str,file:&str){

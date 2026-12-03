@@ -1,0 +1,8 @@
+# V0.5 / Solo Gridlock — roguelite tower defense
+Priority: a complete solo mobile-turret loop. Team arena remains isolated, not a release target.
+* Five waves/route sectors, 650 distance units each. Required vehicle defeats per wave: 3,4,5,6,7; bosses in waves 3 and 5. Progress is capped at a checkpoint until quota and boss requirements are satisfied. Physical traffic blockage uses the 45-second accumulated jam meter; checkpoint waiting uses a separate 60-second timer. A cleared intermediate wave grants a three-choice upgrade, 15 repair, 8 seconds of jam relief and two scrap. Normal loot progression is independent.
+* Elite cars: doubled HP, higher salvage, increased occurrence by wave. Boss cars: stationary checkpoint vehicles, 180/300 HP, actual cyclic horn windows (30 ticks on, 70 off); no permanent vulnerability or weapons. Existing attack validation applies to every skill and weapon. 
+* Player is the only armed vehicle. Manual attack default; T toggles auto targeting, which still checks live violations/horns. Movement, horn and high beam retain separate controls. 
+* Six primary weapons, five vehicle classes, ten equipment enhancements and random upgrades. Seed varies sector order and encounters. A run resets on restart.
+* CI core tests include checkpoint lock/release, boss windows, final boss requirement and ordinary-traffic immunity. Headless bot runs report results across three seeds; this is diagnostic, not proof of balance. Visual screenshots capture early waves only.
+* Remaining: playtest completion and difficulty, unique sector assets and boss art, audio, mobile controls validation, full UI polish, persistent unlock progression and accessible tutorial. Do not treat the current build as commercial-ready.
