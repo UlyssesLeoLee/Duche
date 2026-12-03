@@ -1,6 +1,7 @@
 use bevy::{prelude::*, camera::Hdr, post_process::bloom::Bloom, render::view::window::screenshot::{Screenshot,save_to_disk}, render::render_resource::Face};
 use nemesis_core::{World as Sim, Input};
 mod controls;
+mod moba_hud;
 use controls::{Control, setup_controls, update_controls};
 use bevy::ui::Pressed;
 use std::{collections::HashMap,io::{BufRead,BufReader,Write},net::TcpStream,time::Duration};
@@ -20,7 +21,7 @@ fn main(){
  let capture=std::env::args().any(|s|s=="--capture");let net=std::env::args().find_map(|a|a.strip_prefix("--server=").map(str::to_owned)).map(|a|{let s=TcpStream::connect(a).expect("connect");s.set_nodelay(true).unwrap();s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();BufReader::new(s)});
  App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0}).insert_resource(Time::<Fixed>::from_hz(30.))
  .add_plugins(DefaultPlugins.set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / NEMESIS — HONK AT YOUR OWN RISK".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_systems(Startup,(setup,setup_controls)).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,hud,update_controls,capture_frames).chain()).run();
+ .add_systems(Startup,(setup,setup_controls,moba_hud::setup)).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,capture_frames).chain()).run();
 }
 fn mat(ms:&mut Assets<StandardMaterial>,c:Color)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:c,perceptual_roughness:0.8,metallic:0.05,..default()})}
 fn glow(ms:&mut Assets<StandardMaterial>,r:f32,g:f32,b:f32)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:Color::srgb(r.min(1.),g.min(1.),b.min(1.)),emissive:LinearRgba::rgb(r,g,b),unlit:true,..default()})}
@@ -59,7 +60,6 @@ fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  let player=car(&mut cmd,&a,Vec3::ZERO,a.blue.clone(),true);cmd.entity(player).insert(Player);
  for x in [-0.68,0.68]{let e=cmd.spawn((SpotLight{intensity:380000.,range:32.,outer_angle:0.33,inner_angle:0.20,color:Color::srgb(0.8,0.92,1.),..default()},Transform::from_xyz(x,0.83,-2.2),Visibility::Hidden,HighBeam)).id();cmd.entity(player).add_child(e);}
  let ring=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.17,0.).with_scale(Vec3::splat(2.4)),Visibility::Hidden,HornRing)).id();cmd.entity(player).add_child(ring);
- cmd.spawn((Text::new("DUCHE"),TextFont{font_size:bevy::text::FontSize::Px(24.),..default()},TextColor(Color::srgb(1.,0.9,0.7)),Node{position_type:PositionType::Absolute,left:Val::Px(22.),top:Val::Px(20.),..default()},Hud));
  cmd.insert_resource(a);
 }
 fn step(keys:Res<ButtonInput<KeyCode>>,buttons:Query<(&Control,Has<Pressed>)>,mut game:ResMut<Game>){
