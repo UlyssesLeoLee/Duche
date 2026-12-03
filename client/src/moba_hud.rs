@@ -1,7 +1,7 @@
 //! Original MOBA HUD: live telemetry only; future team modes can supply the same view.
 use bevy::{prelude::*,text::FontSize};
 use crate::Game;
-#[derive(Component)]pub(crate) enum Label{Score,Status,Event,Build,Route,MapTitle,Gear(usize),Result,UpgradeTitle,Pressure}
+#[derive(Component)]pub(crate) enum Label{Score,Status,Event,Build,Route,MapTitle,Gear(usize),Result,UpgradeTitle,Pressure,Traffic,Summary,Combo}
 #[derive(Component)]pub(crate) struct Armor;
 #[derive(Component)]pub(crate) struct Progress;
 #[derive(Component)]pub(crate) struct MapDot(usize);
@@ -23,6 +23,7 @@ pub(crate) fn setup(mut cmd:Commands,assets:Res<AssetServer>){
  for lane in 0..3{let e=cmd.spawn((rect(21.+lane as f32*39.,29.,31.,124.),BackgroundColor(Color::srgb(0.13,0.19,0.25)))).id();cmd.entity(map).add_child(e);}
  for i in 0..64{let e=cmd.spawn((rect(0.,0.,9.,12.),BackgroundColor(cyan()),Visibility::Hidden,MapDot(i))).id();cmd.entity(map).add_child(e);}
  text(&mut cmd,map,"SECTOR 01",12.,Color::WHITE,at(10.,153.),Some(Label::MapTitle));
+ let traffic=panel(&mut cmd,Node{left:Val::Px(20.),top:Val::Px(204.),width:Val::Px(160.),height:Val::Px(62.),..shell()});text(&mut cmd,traffic,"LANE LOAD",12.,gold(),at(10.,5.),None);text(&mut cmd,traffic,"",12.,Color::WHITE,at(10.,24.),Some(Label::Traffic));
  // Match header: keep slots for objectives and time, no fake team score.
  let score=panel(&mut cmd,Node{left:Val::Percent(36.),top:Val::Px(8.),width:Val::Percent(28.),height:Val::Px(56.),..shell()});
  text(&mut cmd,score,"DUCHE   /   SOLO RUN",16.,gold(),at(14.,6.),None);
@@ -30,7 +31,8 @@ pub(crate) fn setup(mut cmd:Commands,assets:Res<AssetServer>){
  let bar=cmd.spawn((rect(14.,45.,0.,4.),BackgroundColor(cyan()),Progress)).id();cmd.entity(score).add_child(bar);
  let event=panel(&mut cmd,Node{right:Val::Px(16.),top:Val::Px(90.),width:Val::Px(224.),height:Val::Px(56.),..shell()});
  text(&mut cmd,event,"TRAFFIC FEED",13.,gold(),at(12.,8.),None);
- text(&mut cmd,event,"",15.,Color::WHITE,at(12.,28.),Some(Label::Event));
+ text(&mut cmd,event,"",13.,Color::WHITE,at(12.,28.),Some(Label::Event));
+ let combo=panel(&mut cmd,Node{right:Val::Px(16.),top:Val::Px(154.),width:Val::Px(224.),height:Val::Px(58.),..shell()});text(&mut cmd,combo,"",20.,gold(),at(10.,5.),Some(Label::Combo));
  // Bottom-center player frame and item strip.
  let player=panel(&mut cmd,Node{left:Val::Percent(21.),bottom:Val::Px(17.),width:Val::Px(422.),height:Val::Px(103.),..shell()});
  let avatar=cmd.spawn((ImageNode::new(assets.load("hud/portrait.png")),rect(5.,5.,80.,80.),bevy::picking::Pickable::IGNORE)).id();cmd.entity(player).add_child(avatar);
@@ -51,14 +53,14 @@ pub(crate) fn setup(mut cmd:Commands,assets:Res<AssetServer>){
  cmd.entity(upgrade).insert((UpgradePanel,Visibility::Hidden,bevy::ui::GlobalZIndex(10)));
  text(&mut cmd,upgrade,"",22.,gold(),at(22.,12.),Some(Label::UpgradeTitle));
  text(&mut cmd,upgrade,"SALVAGE RECOVERED / RUN PAUSED",14.,cyan(),at(22.,44.),None);
- let result=panel(&mut cmd,Node{left:Val::Percent(30.),top:Val::Percent(30.),width:Val::Percent(40.),height:Val::Percent(26.),..shell()});
+ let result=panel(&mut cmd,Node{left:Val::Percent(30.),top:Val::Percent(30.),width:Val::Percent(40.),height:Val::Percent(32.),..shell()});
  cmd.entity(result).insert((ResultPanel,Visibility::Hidden,bevy::ui::GlobalZIndex(14)));
  text(&mut cmd,result,"",25.,gold(),at(22.,20.),Some(Label::Result));
- text(&mut cmd,result,"F5 / RESTART",16.,cyan(),at(22.,88.),None);
+ text(&mut cmd,result,"",16.,cyan(),at(22.,60.),Some(Label::Summary));
 }
 pub(crate) fn update(g:Res<Game>,mut labels:Query<(&Label,&mut Text)>,mut armor:Query<&mut Node,(With<Armor>,Without<Progress>,Without<MapDot>,Without<DelayMeter>)>,mut progress:Query<&mut Node,(With<Progress>,Without<Armor>,Without<MapDot>,Without<DelayMeter>)>,mut dots:Query<(&MapDot,&mut Node,&mut BackgroundColor,&mut Visibility),(Without<Armor>,Without<Progress>,Without<DelayMeter>,Without<UpgradePanel>,Without<ResultPanel>)>,mut delay:Query<&mut Node,(With<DelayMeter>,Without<Armor>,Without<Progress>,Without<MapDot>)>,mut modal:Query<&mut Visibility,(With<UpgradePanel>,Without<ResultPanel>,Without<MapDot>)>,mut result:Query<&mut Visibility,(With<ResultPanel>,Without<UpgradePanel>,Without<MapDot>)>){
  let s=&g.sim;let seconds=s.tick/30;let active=s.tick<s.horn_until;
- for(l,mut t)in &mut labels{**t=match l{Label::Score=>format!("WAVE {}/5  {:02}:{:02}  KO {}/{}",s.stage,seconds/60,seconds%60,s.wave_kills,s.quota()),Label::Status=>format!("LV {}  ARMOR {}/100  {}",s.level+1,s.integrity,if active{"EXPOSED"}else if s.tick<s.flash_until{"HIGH BEAM"}else{"SAFE"}),Label::Event=>s.message.clone(),Label::Build=>format!("{}  DMG {}  RNG {:.0}",s.weapon.name(),s.damage,s.primary_range()),Label::Route=>format!("SCRAP {}/{}  {}  T: {}",s.scrap,s.cost(),if g.auto_fire{"AUTO"}else{"MANUAL"},s.cars.iter().filter(|c|c.vulnerable(s.tick)).count()),Label::MapTitle=>format!("{}  {}/5",s.sector().name(),s.stage),Label::Gear(i)=>s.gear.iter().rev().nth(*i).map(|x|x.name().to_owned()).unwrap_or_else(||"+".into()),Label::Result=>if s.won{"VICTORY / EXIT REACHED".into()}else{"DEFEAT / GRIDLOCK".into()},Label::UpgradeTitle=>format!("LEVEL {} / SELECT UPGRADE",s.level+1),Label::Pressure=>if s.checkpoint{format!("GATE  {}s  {}",60u64.saturating_sub(s.checkpoint_ticks/30),if s.boss_required()&&!s.boss_defeated{"BOSS"}else{"CLEAR WAVE"})}else{format!("GRIDLOCK {:.1} / 45s",s.delay)}};}
+ for(l,mut t)in &mut labels{**t=match l{Label::Score=>format!("WAVE {}/5  {:02}:{:02}  KO {}",s.stage,seconds/60,seconds%60,s.wave_kills),Label::Status=>format!("LV {}  ARMOR {}/100  {}",s.level+1,s.integrity,if active{"EXPOSED"}else if s.tick<s.flash_until{"HIGH BEAM"}else{"SAFE"}),Label::Event=>if s.flow.combo>=2{s.flow.last_event.clone()}else{s.message.clone()},Label::Build=>format!("{}  DMG {}  RNG {:.0}",s.weapon_name(),s.damage,s.primary_range()),Label::Route=>format!("SCRAP {}/{}  {}  T: {}",s.scrap,s.cost(),if g.auto_fire{"AUTO"}else{"MANUAL"},s.cars.iter().filter(|c|c.vulnerable(s.tick)).count()),Label::MapTitle=>format!("{}  {}/5",s.sector().name(),s.stage),Label::Gear(i)=>s.gear.iter().rev().nth(*i).map(|x|x.name().to_owned()).unwrap_or_else(||"+".into()),Label::Result=>format!("{} / GRADE {}",if s.won{"VICTORY"}else{"DEFEAT"},s.flow.grade(s.won)),Label::Summary=>format!("SCORE {}   BEST COMBO {}\nFLOW {}   MEDALS {}/6",s.flow.score,s.flow.best_combo,s.flow.released,s.flow.medal_count(s.won)),Label::Combo=>format!("{} PTS   {}x\nFLOW +{}",s.flow.score,s.flow.combo,s.flow.released),Label::Traffic=>format!("{} | {}\nL {}   M {}   R {}",s.pattern().name(),if s.stage==1{"OPEN"}else if s.signal_red(){"RED"}else{"GREEN"},s.lane_pressure(0),s.lane_pressure(1),s.lane_pressure(2)),Label::UpgradeTitle=>format!("LEVEL {} / SELECT UPGRADE",s.level+1),Label::Pressure=>if s.checkpoint{format!("GATE  {}s  {}",60u64.saturating_sub(s.checkpoint_ticks/30),if s.boss_required()&&!s.boss_defeated{"BOSS"}else{"CLEAR WAVE"})}else{format!("GRIDLOCK {:.1} / 45s",s.delay)}};}
  for mut n in &mut armor{n.width=Val::Px(312.*s.integrity as f32/100.);}
  for mut n in &mut delay{n.width=Val::Px(198.*(if s.checkpoint{s.checkpoint_ticks as f32/1800.}else{s.delay/45.}).clamp(0.,1.));}
  for mut v in &mut modal{*v=if !s.choices.is_empty(){Visibility::Visible}else{Visibility::Hidden};}
