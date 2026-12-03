@@ -8,8 +8,8 @@ impl Behavior {
  fn duration(self)->u32 {match self{Self::CutIn=>24,Self::BrakeCheck=>18,Self::Weave=>30,Self::WrongWay=>75,Self::Block=>60}}
 }
 #[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct Car {pub id:u64,pub lane:i32,pub x:f32,pub pos:f32,pub speed:f32,pub cruise:f32,pub hp:u32,pub max_hp:u32,pub behavior:Option<Behavior>,pub until:u64,pub next:u64,pub variant:u8,pub can_misbehave:bool}
-impl Car {pub fn vulnerable(&self,tick:u64)->bool {self.behavior.is_some()&&tick<self.until&&self.hp>0&&(self.behavior!=Some(Behavior::WrongWay)||self.speed < -0.1)}}
+pub struct Car {pub id:u64,pub lane:i32,pub x:f32,pub pos:f32,pub speed:f32,pub cruise:f32,pub hp:u32,pub max_hp:u32,pub behavior:Option<Behavior>,pub until:u64,pub next:u64,pub variant:u8,pub can_misbehave:bool,pub horn_until:u64,pub horn_next:u64}
+impl Car {pub fn vulnerable(&self,tick:u64)->bool {self.hp>0&&(tick<self.horn_until||(self.behavior.is_some()&&tick<self.until&&(self.behavior!=Some(Behavior::WrongWay)||self.speed < -0.1)))}}
 #[derive(Clone,Debug,Serialize,Deserialize)]
 pub struct Part {pub id:u64,pub lane:i32,pub pos:f32,pub value:u32}
 #[derive(Clone,Debug,Serialize,Deserialize)]
@@ -18,12 +18,12 @@ pub struct Hit {pub x:f32,pub pos:f32,pub source_x:f32,pub source_pos:f32,pub ki
 pub enum Upgrade {Damage,Rate,Range,Magnet,Multishot,Mobility}
 impl Upgrade {pub fn label(self)->&'static str{match self{Self::Damage=>"HEAVY CALIBER +16 DMG",Self::Rate=>"OVERCLOCK -2 TICKS",Self::Range=>"LONG SHOT +65 RANGE",Self::Magnet=>"SALVAGE MAGNET +48",Self::Multishot=>"SPLIT FIRE +1 TARGET",Self::Mobility=>"TURBO +12 SPEED"}}}
 #[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]
-pub struct Input {pub lane_delta:i32,pub fire:bool,pub choice:Option<usize>,pub restart:bool}
+pub struct Input {pub lane_delta:i32,pub fire:bool,pub choice:Option<usize>,pub restart:bool,pub horn:bool}
 #[derive(Clone,Debug,Serialize,Deserialize)]
-pub struct World {pub seed:u64,rng:u64,pub tick:u64,pub player_lane:i32,pub player_x:f32,pub pos:f32,pub speed:f32,pub cars:Vec<Car>,pub parts:Vec<Part>,pub hits:Vec<Hit>,pub damage:u32,pub rate:u64,pub range:f32,pub magnet:f32,pub multishot:usize,pub max_speed:f32,pub scrap:u32,pub level:u32,pub choices:Vec<Upgrade>,pub stage:u32,pub destroyed:u32,pub jam_seconds:f32,pub delay:f32,pub ended:bool,pub won:bool,pub message:String,next_id:u64,next_fire:u64,next_lane:u64,next_spawn:u64}
+pub struct World {pub integrity:u32,pub horn_until:u64,pub horn_ready:u64,pub pressured:bool,pub retaliation:bool,pub seed:u64,rng:u64,pub tick:u64,pub player_lane:i32,pub player_x:f32,pub pos:f32,pub speed:f32,pub cars:Vec<Car>,pub parts:Vec<Part>,pub hits:Vec<Hit>,pub damage:u32,pub rate:u64,pub range:f32,pub magnet:f32,pub multishot:usize,pub max_speed:f32,pub scrap:u32,pub level:u32,pub choices:Vec<Upgrade>,pub stage:u32,pub destroyed:u32,pub jam_seconds:f32,pub delay:f32,pub ended:bool,pub won:bool,pub message:String,next_id:u64,next_fire:u64,next_lane:u64,next_spawn:u64}
 impl World {
  pub fn new(seed:u64)->Self{
- let mut w=Self{seed,rng:seed.max(1),tick:0,player_lane:1,player_x:1.,pos:0.,speed:0.,cars:vec![],parts:vec![],hits:vec![],damage:24,rate:8,range:260.,magnet:100.,multishot:1,max_speed:75.,scrap:0,level:0,choices:vec![],stage:1,destroyed:0,jam_seconds:0.,delay:0.,ended:false,won:false,message:"WAIT FOR RED / HOLD SPACE".into(),next_id:1,next_fire:0,next_lane:0,next_spawn:0};
+ let mut w=Self{integrity:100,horn_until:0,horn_ready:0,pressured:false,retaliation:false,seed,rng:seed.max(1),tick:0,player_lane:1,player_x:1.,pos:0.,speed:0.,cars:vec![],parts:vec![],hits:vec![],damage:24,rate:8,range:260.,magnet:100.,multishot:1,max_speed:75.,scrap:0,level:0,choices:vec![],stage:1,destroyed:0,jam_seconds:0.,delay:0.,ended:false,won:false,message:"WAIT FOR RED / HOLD SPACE".into(),next_id:1,next_fire:0,next_lane:0,next_spawn:0};
  for row in 0..5{for lane in 0..3{w.spawn(lane,85.+row as f32*85.);}}
  for c in &mut w.cars{if c.pos<180.{c.cruise=9.;}}
  w.cars[1].can_misbehave=true;w.cars[1].next=35;w
@@ -31,14 +31,43 @@ impl World {
  fn random(&mut self)->u64{let mut x=self.rng;x^=x<<13;x^=x>>7;x^=x<<17;self.rng=x;x}
  fn roll(&mut self,n:u64)->u64{self.random()%n}
  fn id(&mut self)->u64{let id=self.next_id;self.next_id+=1;id}
- fn spawn(&mut self,lane:i32,pos:f32){let id=self.id();let variant=self.roll(5) as u8;let cruise=12.+self.roll(48) as f32;let hp=48+12*(self.stage-1);let next=self.tick+25+self.roll(180);let can_misbehave=self.roll(100)<(42+5*self.stage as u64).min(80);self.cars.push(Car{id,lane,x:lane as f32,pos,speed:cruise,cruise,hp,max_hp:hp,behavior:None,until:0,next,variant,can_misbehave});}
+ fn spawn(&mut self,lane:i32,pos:f32){let id=self.id();let variant=self.roll(5) as u8;let cruise=12.+self.roll(48) as f32;let hp=48+12*(self.stage-1);let next=self.tick+25+self.roll(180);let can_misbehave=self.roll(100)<(42+5*self.stage as u64).min(80);self.cars.push(Car{id,lane,x:lane as f32,pos,speed:cruise,cruise,hp,max_hp:hp,behavior:None,until:0,next,variant,can_misbehave,horn_until:0,horn_next:next+45});}
  pub fn cost(&self)->u32{3+self.level*2}
  pub fn step(&mut self,input:Input){
  if input.restart{*self=Self::new(self.seed.wrapping_add(1));return;}
- self.hits.clear();
+ self.hits.clear();self.retaliation=false;self.pressured=false;
  if self.ended{return;}
  if !self.choices.is_empty(){if let Some(u)=input.choice.and_then(|i|self.choices.get(i)).copied(){self.apply(u);self.choices.clear();}return;}
  self.tick+=1;self.stage=(1+(self.pos/650.).floor() as u32).min(5);
+ // Horn is a committed 24-tick action, not a toggle that can be exploited.
+ if input.horn&&self.tick>=self.horn_ready{
+ self.horn_until=self.tick+24;self.horn_ready=self.tick+90;
+ self.message="HORN / EXPOSED".into();
+ }
+ let horn_active=self.tick<self.horn_until;
+ let front=self.cars.iter().enumerate().filter(|(_,c)|c.lane==self.player_lane&&c.pos>self.pos&&c.pos-self.pos<130.).min_by(|(_,a),(_,b)|a.pos.total_cmp(&b.pos)).map(|(i,_)|i);
+ if horn_active {if let Some(i)=front{
+ // Reaction never teleports a car or opens a violation without an actual behavior.
+ self.pressured=true;
+ if self.cars[i].behavior.is_none(){self.cars[i].cruise=self.cars[i].cruise.max(36.);}
+ if self.tick==self.horn_until-23 && self.cars[i].can_misbehave && self.roll(100)<35 {
+ self.cars[i].horn_until=self.tick+18;self.cars[i].horn_next=self.tick+90;
+ }
+ }}
+ // NPCs can honk at stationary traffic. Only a live horn makes them vulnerable.
+ let snapshot_horn=self.cars.clone();
+ for i in 0..self.cars.len(){
+ let c=&snapshot_horn[i];let gap=snapshot_horn.iter().filter(|o|o.lane==c.lane&&o.pos>c.pos).map(|o|o.pos-c.pos).chain((c.lane==self.player_lane&&self.pos>c.pos).then_some(self.pos-c.pos)).fold(f32::INFINITY,f32::min);
+ if self.tick>=c.horn_next&&c.speed<12.&&gap<65.{
+ let next=self.tick+75+self.roll(120);self.cars[i].horn_next=next;
+ if self.roll(100)<35{self.cars[i].horn_until=self.tick+18;}
+ }}
+ // Only the player has weapons. NPC retaliation is abstract traffic pressure,
+ // with one telegraphed damage pulse per committed horn, never outside it.
+ if horn_active&&self.tick==self.horn_until-8{
+ let adjacent=self.cars.iter().any(|c|(c.lane-self.player_lane).abs()<=1&&(c.pos-self.pos).abs()<100.);
+ if adjacent{self.integrity=self.integrity.saturating_sub(12);self.retaliation=true;self.message="COUNTER PRESSURE / -12 ARMOR".into();}
+ }
  let mut changes=Vec::new();
  for i in 0..self.cars.len(){
  if self.cars[i].behavior.is_some()&&self.tick>=self.cars[i].until{self.cars[i].behavior=None;}
@@ -76,7 +105,7 @@ impl World {
  self.cars.retain(|c|c.pos>=self.pos-180.&&c.pos<=self.pos+850.);
  if self.tick>=self.next_spawn{let lane=self.roll(3) as i32;let pos=self.pos+530.;if !self.cars.iter().any(|c|c.lane==lane&&(c.pos-pos).abs()<48.){self.spawn(lane,pos);}self.next_spawn=self.tick+12;}
  if self.scrap>=self.cost(){self.scrap-=self.cost();self.level+=1;let mut pool=vec![Upgrade::Damage,Upgrade::Rate,Upgrade::Range,Upgrade::Magnet,Upgrade::Multishot,Upgrade::Mobility];if self.rate<=3{pool.retain(|u|*u!=Upgrade::Rate);}if self.multishot>=3{pool.retain(|u|*u!=Upgrade::Multishot);}for _ in 0..3{let i=self.roll(pool.len() as u64) as usize;self.choices.push(pool.remove(i));}}
- if self.pos>=3250.{self.ended=true;self.won=true;}else if self.delay>=45.{self.ended=true;self.won=false;}
+ if self.integrity==0{self.ended=true;self.won=false;}else if self.pos>=3250.{self.ended=true;self.won=true;}else if self.delay>=45.{self.ended=true;self.won=false;}
  }
  fn fire(&mut self){let mut targets:Vec<(usize,f32)>=self.cars.iter().enumerate().filter_map(|(i,c)|{let dx=(c.x-self.player_x)*82.;let dy=c.pos-self.pos;let d=dx.hypot(dy);(c.vulnerable(self.tick)&&dy>= -30.&&d<=self.range).then_some((i,d))}).collect();targets.sort_by(|a,b|a.1.total_cmp(&b.1));if targets.is_empty(){return;}self.next_fire=self.tick+self.rate;
  for (i,_) in targets.into_iter().take(self.multishot){let c=&mut self.cars[i];c.hp=c.hp.saturating_sub(self.damage);self.hits.push(Hit{x:c.x,pos:c.pos,source_x:self.player_x,source_pos:self.pos,killed:c.hp==0});}self.message="VALID HIT / LIVE VIOLATION".into();}
@@ -88,5 +117,7 @@ impl World {
  #[test] fn expires_exactly(){let mut w=isolated();w.cars[0].behavior=Some(Behavior::Block);w.cars[0].until=1;let hp=w.cars[0].hp;w.step(Input{fire:true,..Default::default()});assert_eq!(w.cars[0].hp,hp);}
  #[test] fn valid_hit_and_salvage(){let mut w=isolated();w.cars[0].behavior=Some(Behavior::Block);w.cars[0].until=60;w.damage=100;w.step(Input{fire:true,..Default::default()});assert_eq!(w.destroyed,1);assert!(w.scrap>0);assert!(w.hits[0].killed);}
  #[test] fn pause_for_upgrade(){let mut w=isolated();w.scrap=3;w.step(Input::default());assert_eq!(w.choices.len(),3);let t=w.tick;w.step(Input::default());assert_eq!(w.tick,t);w.step(Input{choice:Some(1),..Default::default()});assert!(w.choices.is_empty());}
+ #[test] fn horn_is_attackable_only_during_window(){let mut w=isolated();w.cars[0].horn_until=2;let hp=w.cars[0].hp;w.step(Input{fire:true,..Default::default()});assert!(w.cars[0].hp<hp);let hp=w.cars[0].hp;w.next_fire=0;w.step(Input{fire:true,..Default::default()});assert_eq!(w.cars[0].hp,hp);}
+ #[test] fn player_horn_commits_and_retal_only_during_horn(){let mut w=isolated();w.step(Input{horn:true,..Default::default()});assert!(w.horn_until>w.tick);assert!(w.pressured);let end=w.horn_until;for _ in 0..30{w.step(Input{horn:true,..Default::default()});}assert_eq!(w.horn_until,end);assert!(w.integrity<100);let hp=w.integrity;for _ in 0..30{w.step(Input::default());}assert_eq!(w.integrity,hp);}
  #[test] fn deterministic(){let mut a=World::new(123);let mut b=a.clone();for _ in 0..500{let i=Input{fire:true,..Default::default()};a.step(i);b.step(i);}assert_eq!(a.pos,b.pos);assert_eq!(a.destroyed,b.destroyed);}
 }
