@@ -13,9 +13,11 @@ jobs:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
       WGPU_BACKEND: vulkan
+      RUST_BACKTRACE: 1
+      LIBGL_ALWAYS_SOFTWARE: 1
       XDG_RUNTIME_DIR: /tmp/duche-runtime
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -23,9 +25,11 @@ jobs:
       - name: Install Vulkan software renderer and display
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers xvfb xauth
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-xkb1 libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth
           mkdir -p "$XDG_RUNTIME_DIR" screenshots
           chmod 700 "$XDG_RUNTIME_DIR"
+          ldconfig -p | grep libxkbcommon-x11
+          vulkaninfo --summary > screenshots/vulkan.log 2>&1 || cat screenshots/vulkan.log
       - name: Test authoritative rules
         run: cargo test -p nemesis-core
       - name: Compile Bevy client and server
@@ -40,14 +44,14 @@ jobs:
             pid=$!
             for i in $(seq 1 180); do
               if ! kill -0 "$pid" 2>/dev/null; then cat screenshots/runtime.log; exit 1; fi
-              if [ -s screenshots/duche-04.png ]; then break; fi
+              if [ -s screenshots/duche-01.png ] && [ -s screenshots/duche-02.png ] && [ -s screenshots/duche-03.png ] && [ -s screenshots/duche-04.png ]; then break; fi
               sleep 2
             done
             kill "$pid" || true
             wait "$pid" || true
             test -s screenshots/duche-01.png && test -s screenshots/duche-02.png && test -s screenshots/duche-03.png && test -s screenshots/duche-04.png
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: duche-real-gameplay-screenshots
