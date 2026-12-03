@@ -48,6 +48,12 @@ jobs:
           set -o pipefail
           cargo run --release -p nemesis-server --bin balance-audit -- 125 | tee screenshots/balance.log
           grep -q 'AUDIT_CASES=1000' screenshots/balance.log
+      - name: Independent immunity and controlled class/difficulty audit
+        run: |
+          set -o pipefail
+          cargo run --release -p nemesis-server --bin quality-audit | tee screenshots/quality.log
+          grep -q 'IMMUNITY_CASES=480 POSITIVE_CONTROLS=480' screenshots/quality.log
+          grep -q 'CONTROL_CASES=375' screenshots/quality.log
       - name: Render gameplay screenshots
         shell: bash
         run: |
