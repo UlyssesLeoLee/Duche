@@ -1,0 +1,8 @@
+[package]
+name = "nemesis-client"
+version.workspace = true
+edition.workspace = true
+[dependencies]
+bevy = "=0.20.1"
+nemesis-core.workspace = true
+serde_json.workspace = true

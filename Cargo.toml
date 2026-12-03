@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["core", "client", "server"]
+default-members = ["client"]
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+nemesis-core = { path = "core" }
+[profile.dev]
+debug = 0
+[profile.dev.package."*"]
+opt-level = 1
