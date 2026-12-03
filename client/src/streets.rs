@@ -34,7 +34,7 @@ pub(super) fn decorate(cmd:&mut Commands,a:&Art,ms:&mut Assets<StandardMaterial>
  for side in [-1.,1.]{
  block(cmd,a,Vec3::new(side*20.,-0.27,-105.),Vec3::new(22.,0.38,270.),grass.clone());
  block(cmd,a,Vec3::new(side*10.2,-0.13,-105.),Vec3::new(2.6,0.26,270.),concrete.clone());
- for i in 0..22{let z=20.-i as f32*9.5;let root=cmd.spawn((Transform::from_xyz(side*10.5,0.,z),RoadStrip(z))).id();
+ for i in 0..22{let z=20.-i as f32*9.5;let root=cmd.spawn((Transform::from_xyz(side*10.5,0.,z),RoadStrip(z),crate::zones::CityStrip)).id();
  let mut detail=|p:Vec3,s:Vec3,m:Handle<StandardMaterial>|{let e=block(cmd,a,p,s,m);cmd.entity(root).add_child(e);};
  // pavement joints, segmented concrete rail with alternating hazard blocks
  for k in 0..6{let z=-4.+k as f32*1.55;detail(Vec3::new(-side*0.8,0.017,z),Vec3::new(2.35,0.025,0.025),crack.clone());}

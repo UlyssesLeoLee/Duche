@@ -8,6 +8,7 @@ use nemesis_core::director::Difficulty;
 mod controls;
 mod ink;
 mod streets;
+mod zones;
 mod world_hud;
 use bevy::asset::AssetId;
 use ink::{InkExtension,InkMaterial};
@@ -31,7 +32,7 @@ fn main(){
  let capture=std::env::args().any(|s|s=="--capture");let net=std::env::args().find_map(|a|a.strip_prefix("--server=").map(str::to_owned)).map(|a|{let s=TcpStream::connect(a).expect("connect");s.set_nodelay(true).unwrap();s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();BufReader::new(s)});
  App::new().insert_resource(ClearColor(Color::srgb(0.055,0.09,0.15))).insert_resource(Game{sim:Sim::new(20261202),net,capture,clock:0,last_tick:0,menu:!capture,selected:Vehicle::Vanguard,auto_fire:true,difficulty:Difficulty::Standard}).insert_resource(Time::<Fixed>::from_hz(30.))
  .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin{file_path:std::env::var("DUCHE_ASSETS").unwrap_or_else(|_|{let local=std::path::Path::new("assets");if local.is_dir(){std::fs::canonicalize(local).unwrap_or_else(|_|local.to_path_buf()).to_string_lossy().into_owned()}else{std::env::current_exe().ok().and_then(|p|p.parent().map(|p|p.join("assets"))).unwrap_or_else(||local.to_path_buf()).to_string_lossy().into_owned()}}),..default()}).set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / NEMESIS — HONK AT YOUR OWN RISK".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().insert_resource(progress::Profile::load(capture)).add_systems(Startup,(setup,setup_controls,moba_hud::setup,world_hud::setup,garage::setup,progress::setup)).add_systems(PreUpdate,controls::drive).add_systems(Update,toggle_auto).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,world_hud::update,garage::update,arsenal::update,progress::update,sound::update,capture_frames).chain()).run();
+ .add_plugins(MaterialPlugin::<InkMaterial>::default()).init_resource::<controls::Drive>().insert_resource(progress::Profile::load(capture)).add_systems(Startup,(setup,setup_controls,moba_hud::setup,world_hud::setup,garage::setup,progress::setup)).add_systems(PreUpdate,controls::drive).add_systems(Update,toggle_auto).add_systems(FixedUpdate,step).add_systems(Update,(visuals,fx,moba_hud::update,update_controls,world_hud::update,garage::update,arsenal::update,zones::update,progress::update,sound::update,capture_frames).chain()).run();
 }
 fn mat(ms:&mut Assets<StandardMaterial>,c:Color)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:c,perceptual_roughness:0.8,metallic:0.05,..default()})}
 fn glow(ms:&mut Assets<StandardMaterial>,r:f32,g:f32,b:f32)->Handle<StandardMaterial>{ms.add(StandardMaterial{base_color:Color::srgb(r.min(1.),g.min(1.),b.min(1.)),emissive:LinearRgba::rgb(r,g,b),unlit:true,..default()})}
@@ -78,6 +79,7 @@ fn setup(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  cmd.spawn((PointLight{intensity:50000.,range:38.,color:Color::srgb(0.15,0.55,1.),..default()},Transform::from_xyz(-13.,10.,-14.)));
  block(&mut cmd,&a,Vec3::new(0.,-0.33,-105.),Vec3::new(18.,0.5,270.),a.road.clone());
  streets::decorate(&mut cmd,&a,&mut ms,&mut meshes);
+ zones::setup(&mut cmd,&a,&mut ms);
  for x in [-8.9,8.9]{block(&mut cmd,&a,Vec3::new(x,0.15,-100.),Vec3::new(0.55,0.44,260.),a.ink.clone());block(&mut cmd,&a,Vec3::new(x,0.41,-100.),Vec3::new(0.12,0.055,260.),a.yellow.clone());}
  for i in 0..30{let z=20.-i as f32*7.;for x in [-2.8,2.8]{let e=block(&mut cmd,&a,Vec3::new(x,0.01,z),Vec3::new(0.12,0.025,2.9),a.white.clone());cmd.entity(e).insert(RoadStrip(z));}
  } // Roadside decoration is generated in streets::decorate.
