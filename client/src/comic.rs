@@ -1,5 +1,5 @@
 //! Shared native Bevy comic interface. All text and controls remain live entities.
-use bevy::{prelude::*,ui::{NodeImageMode,VisualBox,TextShadow},sprite::{BorderRect,TextureSlicer,SliceScaleMode},text::{FontSize,FontWeight,FontStyle},picking::Pickable};
+use bevy::{prelude::*,ui::{widget::{NodeImageMode,TextShadow},VisualBox},sprite::{BorderRect,TextureSlicer,SliceScaleMode},text::{FontSize,FontWeight,FontStyle},picking::Pickable};
 use nemesis_core::{Upgrade,catalog::{Weapon,Vehicle,Gear},chassis::ChassisUpgrade};
 #[derive(Component,Clone,Copy,PartialEq,Eq)]pub(crate) enum Skin{Gold,Cyan,Red,Steel,Violet}
 impl Skin{fn path(self)->&'static str{match self{Self::Gold=>"comic/gold.png",Self::Cyan=>"comic/cyan.png",Self::Red=>"comic/red.png",Self::Steel=>"comic/steel.png",Self::Violet=>"comic/violet.png"}}}
