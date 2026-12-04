@@ -1,6 +1,6 @@
 //! Screen-space indicators for real 3D traffic entities; no fabricated stats.
 use bevy::{prelude::*,text::FontSize,picking::Pickable,ui::GlobalZIndex};
-use crate::{Game,Follow,location};
+use crate::{Game,Follow,location,comic};
 #[derive(Component)]pub(crate) struct Indicator(usize);
 #[derive(Component)]pub(crate) struct Fill(usize);
 #[derive(Component)]pub(crate) struct Caption(usize);
@@ -18,6 +18,6 @@ pub(super) fn update(mut cmd:Commands,g:Res<Game>,cam:Query<(&Camera,&GlobalTran
  for(i,mut n,mut v)in &mut indicators{if let Some((p,_,_,_))=data(i.0){if let Ok(screen)=camera.world_to_viewport(transform,p){n.left=Val::Px(screen.x/scale.0-34.);n.top=Val::Px(screen.y/scale.0-12.);*v=Visibility::Visible;continue;}}*v=Visibility::Hidden;}
  for(i,mut n,mut bg)in &mut fills{if let Some((_,hp,c,_))=data(i.0){n.width=Val::Px(64.*hp.clamp(0.,1.));bg.0=c;}}
  for(i,mut t)in &mut captions{if let Some((_,_,_,label))=data(i.0){**t=label.to_owned();}}
- if *last!=s.tick{*last=s.tick;for h in &s.hits{let p=location(h.x,h.pos,s.pos)+Vec3::Y*2.0;if let Ok(screen)=camera.world_to_viewport(transform,p){cmd.spawn((Text::new(if h.killed{format!("{} {}",if h.kind==3{"KRAK!"}else{"BOOM!"},h.damage)}else if h.critical{format!("CRIT {}",h.damage)}else{format!("{}",h.damage)}),TextFont{font_size:FontSize::Px(if h.killed{32.}else if h.critical{25.}else{16.}),..default()},TextColor(Color::srgb(1.,0.77,0.14)),BackgroundColor(Color::srgba(0.05,0.025,0.02,0.9)),Node{position_type:PositionType::Absolute,left:Val::Px(screen.x/scale.0-48.),top:Val::Px(screen.y/scale.0-30.),padding:UiRect::all(Val::Px(4.)),border_radius:BorderRadius::all(Val::Px(4.)),..default()},Impact{ttl:0.75},GlobalZIndex(2),Pickable::IGNORE));}}}
+ if *last!=s.tick{*last=s.tick;for h in &s.hits{let p=location(h.x,h.pos,s.pos)+Vec3::Y*2.0;if let Ok(screen)=camera.world_to_viewport(transform,p){cmd.spawn((Text::new(if h.killed{format!("{} {}",if h.kind==3{"KRAK!"}else{"BOOM!"},h.damage)}else if h.critical{format!("CRIT {}",h.damage)}else{format!("{}",h.damage)}),comic::font(if h.killed{32.}else if h.critical{25.}else{16.}),comic::shadow(),TextColor(Color::srgb(1.,0.77,0.14)),BackgroundColor(Color::srgba(0.05,0.025,0.02,0.9)),Node{position_type:PositionType::Absolute,left:Val::Px(screen.x/scale.0-48.),top:Val::Px(screen.y/scale.0-30.),padding:UiRect::all(Val::Px(4.)),border_radius:BorderRadius::all(Val::Px(4.)),..default()},Impact{ttl:0.75},GlobalZIndex(2),Pickable::IGNORE));}}}
  if g.review{return;}for(e,mut i,mut n)in &mut impacts{i.ttl-=time.delta_secs();if i.ttl<=0.{cmd.entity(e).despawn();}else if let Val::Px(y)=n.top{n.top=Val::Px(y-22.*time.delta_secs());}}
 }
