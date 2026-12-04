@@ -14,6 +14,14 @@ for n in required:
         if n=="boss": assert any(c["rank"]=="Boss" and c["horn_until"]>state["tick"] for c in state["cars"])
         if n=="result": assert state["won"] and state["ended"]
     except Exception as e: bad.append(f"{n}: {e}")
+weapons={"cannon":0,"autocannon":4,"shotgun":5,"railgun":6,"arc":7,"missile":8}
+for name,kind in weapons.items():
+    n="weapon-"+name
+    try:
+        state=json.loads((root/"states"/f"{n}.json").read_text())
+        assert state["weapon"].lower()==name and any(h["kind"]==kind for h in state["hits"])
+    except Exception as e: bad.append(f"{n}: {e}")
+required += ["weapon-"+n for n in weapons]
 for n,size in [(n,(1280,720)) for n in required]+[(f"combat-{w}x{h}",(w,h)) for w,h in [(960,540),(1600,900),(2340,1080)]]:
     p=root/"review"/f"{n}.png"
     try:

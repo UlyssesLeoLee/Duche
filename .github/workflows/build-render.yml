@@ -39,6 +39,8 @@ jobs:
           cp -a assets target/debug/
           test -s target/debug/assets/shaders/ink.wesl
           test -s target/debug/assets/hud/joystick.png
+      - name: Validate original audio assets
+        run: /usr/bin/python3 scripts/verify_audio.py
       - name: Exercise solo roguelite runs
         run: |
           set -o pipefail

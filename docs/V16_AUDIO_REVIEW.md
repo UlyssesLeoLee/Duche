@@ -1,0 +1,2 @@
+# V1.6 audio and weapon review
+Three original synthesized loop tracks for garage, route, and boss, with master sound toggle via touch or M. Existing combat cues retained. Audio file quality gate checks WAV format and non-silent, non-clipping samples; actual playback on a hardware audio device is not yet verified. Six independent real simulation weapon fixtures add renderer coverage of each primary weapon, distinct from actual full-run replay captures.

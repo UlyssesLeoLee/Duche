@@ -1,4 +1,4 @@
-use nemesis_core::{World,Input,Upgrade,Rank,catalog::Vehicle,director::Difficulty};
+use nemesis_core::{World,Input,Upgrade,Rank,catalog::{Vehicle,Weapon},director::{Difficulty,Formation}};
 use std::{collections::BTreeMap,path::Path};
 fn main(){
  let dir=std::env::args().nth(1).unwrap_or_else(||"screenshots/states".into());std::fs::create_dir_all(&dir).unwrap();
@@ -16,7 +16,10 @@ fn main(){
  if s.ended{if s.won{states.insert("result".into(),s.clone());}break;}
  }
  let required=["sector-1","sector-2","sector-3","sector-4","sector-5","combat","upgrade","evolution","boss","result"];
- if required.iter().all(|k|states.contains_key(*k)){for (name,st) in &states{std::fs::write(Path::new(&dir).join(format!("{name}.json")),serde_json::to_vec(st).unwrap()).unwrap();println!("REVIEW {name} seed={} tick={} sector={} weapon={} hits={} won={}",st.seed,st.tick,st.sector().name(),st.weapon_name(),st.hits.len(),st.won);}println!("REVIEW_COUNT={}",states.len());return;}
+ if required.iter().all(|k|states.contains_key(*k)){for (name,st) in &states{std::fs::write(Path::new(&dir).join(format!("{name}.json")),serde_json::to_vec(st).unwrap()).unwrap();println!("REVIEW {name} seed={} tick={} sector={} weapon={} hits={} won={}",st.seed,st.tick,st.sector().name(),st.weapon_name(),st.hits.len(),st.won);}println!("REVIEW_COUNT={}",states.len());weapon_fixtures(&dir);return;}
  }
  panic!("no actual run met full review coverage");
 }
+
+// Isolated real-simulation fixtures, explicitly distinct from full-run snapshots.
+fn weapon_fixtures(dir:&str){for (weapon,kind) in [(Weapon::Cannon,0),(Weapon::Autocannon,4),(Weapon::Shotgun,5),(Weapon::Railgun,6),(Weapon::Arc,7),(Weapon::Missile,8)]{let mut w=World::new(37);w.tick=1;w.weapon=weapon;w.next_formation=u64::MAX;w.formation=Formation::Bottleneck;w.traffic_credit=0.;w.max_speed=0.;w.damage=100;w.crit_chance=0;w.cars.truncate(3);for (i,c) in w.cars.iter_mut().enumerate(){c.lane=1;c.x=1.;c.pos=60.+i as f32*54.;c.speed=0.;c.cruise=0.;c.hp=48;c.max_hp=48;c.horn_until=200;c.can_misbehave=false;c.horn_next=u64::MAX;c.next=u64::MAX;}for _ in 0..60{w.step(Input{fire:true,choice:Some(0),..Default::default()});if w.hits.iter().any(|h|h.kind==kind){let name=format!("weapon-{}",weapon.name().to_lowercase());std::fs::write(Path::new(dir).join(format!("{name}.json")),serde_json::to_vec(&w).unwrap()).unwrap();println!("WEAPON_FIXTURE {name} tick={} hits={}",w.tick,w.hits.len());break;}}assert!(w.hits.iter().any(|h|h.kind==kind),"weapon fixture missing {:?}",weapon);}}
