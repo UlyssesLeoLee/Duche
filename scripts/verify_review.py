@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image, ImageStat
 import json, re, sys
 root=Path("screenshots")
-required=["sector-1","sector-2","sector-3","sector-4","sector-5","combat","upgrade","evolution","boss","result"]
+required=["sector-1","sector-2","sector-3","sector-4","sector-5","combat","upgrade","evolution","boss","result","vehicle-upgrade","weapon-upgrade","vehicle-evolution","dual-evolution"]
 bad=[]
 for n in required:
     try:
@@ -11,6 +11,10 @@ for n in required:
         if n=="combat": assert any(h["killed"] for h in state["hits"])
         if n=="upgrade": assert state["choices"] and not state["ended"]
         if n=="evolution": assert state["evolved"]
+        if n=="vehicle-upgrade": assert any(isinstance(u,dict) and "Vehicle" in u for u in state["choices"])
+        if n=="weapon-upgrade": assert state["choices"] and not any(isinstance(u,dict) and "Vehicle" in u for u in state["choices"])
+        if n=="vehicle-evolution": assert state["chassis"]["evolved"]
+        if n=="dual-evolution": assert state["chassis"]["evolved"] and state["evolved"]
         if n=="boss": assert any(c["rank"]=="Boss" and c["horn_until"]>state["tick"] for c in state["cars"])
         if n=="result": assert state["won"] and state["ended"]
     except Exception as e: bad.append(f"{n}: {e}")

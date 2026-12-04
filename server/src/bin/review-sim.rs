@@ -10,12 +10,12 @@ fn main(){
  s.step(Input{lane_delta:delta,fire:true,burst:s.cars.iter().filter(|c|c.vulnerable(s.tick)).count()>=2,rail:s.has_target(s.range),ultimate:s.checkpoint||s.energy>=90&&s.cars.iter().filter(|c|c.vulnerable(s.tick)).count()>=3,horn:front<75.&&s.delay>4.,flash:front<125.,choice,vehicle:Some(Vehicle::Vanguard),difficulty:Some(Difficulty::Standard),..Default::default()});
  if s.choices.is_empty()&&s.tick.saturating_sub(s.wave_started)>=35{states.entry(format!("sector-{}",s.stage)).or_insert_with(||s.clone());}
  if s.hits.iter().any(|h|h.killed)&&s.choices.is_empty(){states.entry("combat".into()).or_insert_with(||s.clone());}
- if !s.choices.is_empty()&&!s.ended{states.entry("upgrade".into()).or_insert_with(||s.clone());}
+ if !s.choices.is_empty()&&!s.ended{states.entry("upgrade".into()).or_insert_with(||s.clone());if s.vehicle_upgrade_pending(){states.entry("vehicle-upgrade".into()).or_insert_with(||s.clone());}else{states.entry("weapon-upgrade".into()).or_insert_with(||s.clone());}}if s.chassis.evolved&&s.choices.is_empty(){states.entry("vehicle-evolution".into()).or_insert_with(||s.clone());}if s.chassis.evolved&&s.evolved&&s.choices.is_empty(){states.entry("dual-evolution".into()).or_insert_with(||s.clone());}
  if s.evolved&&s.choices.is_empty(){states.entry("evolution".into()).or_insert_with(||s.clone());}
  if s.cars.iter().any(|c|c.rank==Rank::Boss&&c.vulnerable(s.tick)&&(c.pos-s.pos).abs()<220.)&&s.choices.is_empty(){states.entry("boss".into()).or_insert_with(||s.clone());}
  if s.ended{if s.won{states.insert("result".into(),s.clone());}break;}
  }
- let required=["sector-1","sector-2","sector-3","sector-4","sector-5","combat","upgrade","evolution","boss","result"];
+ let required=["sector-1","sector-2","sector-3","sector-4","sector-5","combat","upgrade","evolution","boss","result","vehicle-upgrade","weapon-upgrade","vehicle-evolution","dual-evolution"];
  if required.iter().all(|k|states.contains_key(*k)){for (name,st) in &states{std::fs::write(Path::new(&dir).join(format!("{name}.json")),serde_json::to_vec(st).unwrap()).unwrap();println!("REVIEW {name} seed={} tick={} sector={} weapon={} hits={} won={}",st.seed,st.tick,st.sector().name(),st.weapon_name(),st.hits.len(),st.won);}println!("REVIEW_COUNT={}",states.len());weapon_fixtures(&dir);return;}
  }
  panic!("no actual run met full review coverage");
