@@ -1,7 +1,7 @@
 //! Visible weapon assembly and pending projectiles, derived from authoritative state.
 use bevy::prelude::*;
 use nemesis_core::catalog::Weapon;
-use crate::{Game,Art,Player,part,location,shape};
+use crate::{Game,Art,Player,part,location,shape,sculpt};
 #[derive(Component)]pub(crate) struct Mount;
 #[derive(Component)]pub(crate) struct Projectile{ id:u64,fired:u64 }
 #[derive(Component)]pub(crate) struct Signal;
@@ -9,7 +9,7 @@ use crate::{Game,Art,Player,part,location,shape};
 pub(crate) fn update(mut cmd:Commands,g:Res<Game>,a:Res<Art>,player:Query<Entity,With<Player>>,mounts:Query<Entity,With<Mount>>,mut last:Local<Option<(Weapon,bool,u32)>>,mut projectiles:Query<(Entity,&Projectile,&mut Transform),Without<Signal>>,mut signal:Query<(Entity,&mut Transform),With<Signal>>,mut lamps:Query<(&SignalLamp,&mut Visibility)>){
  let s=&g.sim;let key=(s.weapon,s.evolved,s.mastery);
  if *last!=Some(key){for e in &mounts{cmd.entity(e).despawn();}if let Ok(p)=player.single(){let root=cmd.spawn((Transform::IDENTITY,Mount)).id();cmd.entity(p).add_child(root);let color=if s.evolved{a.gold.clone()}else{a.blue.clone()};let barrels=match s.weapon{Weapon::Cannon=>1,Weapon::Autocannon=>4,Weapon::Shotgun=>2,Weapon::Railgun=>2,Weapon::Arc=>3,Weapon::Missile=>6};
- for i in 0..barrels{let x=(i as f32-(barrels-1)as f32/2.)*if barrels>3{0.27}else{0.48};let l=match s.weapon{Weapon::Railgun=>2.5,Weapon::Shotgun=>1.1,Weapon::Missile=>1.3,_=>1.65};let wide=if s.weapon==Weapon::Cannon{0.45}else{0.21};part(&mut cmd,&a,root,Vec3::new(x,2.18,-0.75),Vec3::new(wide,0.31,l),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,2.18,-0.75-l*0.48),Vec3::new(wide*1.35,0.38,0.24),color.clone(),true);}
+ for i in 0..barrels{let x=(i as f32-(barrels-1)as f32/2.)*if barrels>3{0.27}else{0.48};let l=match s.weapon{Weapon::Railgun=>2.5,Weapon::Shotgun=>1.1,Weapon::Missile=>1.3,_=>1.65};let wide=if s.weapon==Weapon::Cannon{0.45}else{0.21};let rot=Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);if matches!(s.weapon,Weapon::Cannon|Weapon::Autocannon|Weapon::Shotgun|Weapon::Missile){sculpt(&mut cmd,&a,root,a.barrel.clone(),Vec3::new(x,2.18,-0.75),Vec3::new(wide,l,wide),a.ink.clone(),rot,true);sculpt(&mut cmd,&a,root,a.barrel.clone(),Vec3::new(x,2.18,-0.75-l*0.48),Vec3::new(wide*1.35,0.24,wide*1.35),color.clone(),rot,true);if matches!(s.weapon,Weapon::Cannon|Weapon::Shotgun){sculpt(&mut cmd,&a,root,a.barrel.clone(),Vec3::new(x,2.18,-0.75-l*0.63),Vec3::new(wide*0.7,0.07,wide*0.7),a.rubber.clone(),rot,false);}}else{part(&mut cmd,&a,root,Vec3::new(x,2.18,-0.75),Vec3::new(wide,0.31,l),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,2.37,-0.75),Vec3::new(wide*0.58,0.055,l*0.9),a.plasma.clone(),false);part(&mut cmd,&a,root,Vec3::new(x,2.18,-0.75-l*0.48),Vec3::new(wide*1.35,0.38,0.24),color.clone(),true);}}
  for x in [-0.66,0.66]{part(&mut cmd,&a,root,Vec3::new(x,2.02,0.55),Vec3::new(0.32,0.36,0.82),color.clone(),true);}*last=Some(key);}}
  let pos=|shot:&nemesis_core::combat::Pending|->Option<Vec3>{let target=s.cars.iter().find(|c|c.id==shot.id)?;let start=location(shot.source_x,shot.source_pos,s.pos)+Vec3::Y*2.18;let end=location(target.x,target.pos,s.pos)+Vec3::Y;let f=(s.tick.saturating_sub(shot.fired)as f32/(shot.due-shot.fired).max(1)as f32).clamp(0.,1.);Some(start.lerp(end,f)+Vec3::Y*(if shot.kind==8{(f*std::f32::consts::PI).sin()*1.2}else{0.}))};
  for(e,p,mut tr)in &mut projectiles{if let Some(v)=s.pending.iter().find(|q|q.id==p.id&&q.fired==p.fired).and_then(pos){tr.translation=v;}else{cmd.entity(e).despawn();}}

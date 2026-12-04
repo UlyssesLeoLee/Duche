@@ -1,0 +1,2 @@
+# V1.5 replayability pass
+Two optional challenge routes unlock from local wins, Express (-25% trip budget, +25% victory score) and Iron (no automatic repair between sectors, +35% victory score). No permanent stat bonuses. New runs use a time-derived seed, deterministic test captures retain fixed seeds. Persist per-challenge wins and total optional contracts. Distinct cylindrical weapon components and plasma rails, event banners for actual boss, flow, evolution, contract and combo events. Still requires CI and visual/audio checks; no claim of 80/100 until review.
