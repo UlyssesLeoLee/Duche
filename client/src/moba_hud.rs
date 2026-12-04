@@ -64,7 +64,7 @@ pub(crate) fn setup(mut cmd:Commands,assets:Res<AssetServer>){
  text(&mut cmd,left,"",13.,cyan(),at(16.,199.),Some(Label::UpgradeMods));
  text(&mut cmd,left,"WEAPON LOADOUT",15.,gold(),at(14.,229.),None);
  text(&mut cmd,left,"",13.,Color::WHITE,at(14.,254.),Some(Label::UpgradeGear));
- text(&mut cmd,upgrade,"",14.,gold(),at(28.,493.),Some(Label::UpgradeProgress));
+ text(&mut cmd,upgrade,"",14.,gold(),Node{position_type:PositionType::Absolute,left:Val::Px(28.),bottom:Val::Px(20.),..default()},Some(Label::UpgradeProgress));
  let result=panel(&mut cmd,Node{left:Val::Percent(25.),top:Val::Percent(23.),width:Val::Percent(50.),height:Val::Percent(52.),..shell()});
  cmd.entity(result).insert((ResultPanel,Visibility::Hidden,bevy::ui::GlobalZIndex(14)));
  text(&mut cmd,result,"MISSION REPORT",18.,cyan(),at(28.,16.),None);text(&mut cmd,result,"",44.,gold(),at(28.,50.),Some(Label::Result));

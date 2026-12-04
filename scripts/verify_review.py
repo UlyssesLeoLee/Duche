@@ -26,7 +26,7 @@ for name,kind in weapons.items():
         assert state["weapon"].lower()==name and any(h["kind"]==kind for h in state["hits"])
     except Exception as e: bad.append(f"{n}: {e}")
 required += ["weapon-"+n for n in weapons]
-for n,size in [(n,(1280,720)) for n in required]+[(f"combat-{w}x{h}",(w,h)) for w,h in [(960,540),(1600,900),(2340,1080)]]:
+for n,size in [(n,(1280,720)) for n in required+["garage","achievements","settings"]]+[(f"combat-{w}x{h}",(w,h)) for w,h in [(960,540),(1600,900),(2340,1080)]]+[(f"vehicle-upgrade-{w}x{h}",(w,h)) for w,h in [(960,540),(2340,1080)]]:
     p=root/"review"/f"{n}.png"
     try:
         with Image.open(p) as im:
