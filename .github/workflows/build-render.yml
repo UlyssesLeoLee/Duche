@@ -56,6 +56,13 @@ jobs:
           cargo run --release -p nemesis-server --bin quality-audit | tee screenshots/quality.log
           grep -q 'IMMUNITY_CASES=480 POSITIVE_CONTROLS=480' screenshots/quality.log
           grep -q 'CONTROL_CASES=375' screenshots/quality.log
+      - name: Ice Breakout 50 autonomous team matches
+        run: |
+          set -o pipefail
+          cargo run --release -p nemesis-server --bin ice-audit | tee screenshots/ice-audit.log
+          grep -q 'ICE_CASES=50' screenshots/ice-audit.log
+      - name: Render Ice Breakout actual gameplay
+        run: bash scripts/render_ice.sh
       - name: Render gameplay screenshots
         shell: bash
         run: |
