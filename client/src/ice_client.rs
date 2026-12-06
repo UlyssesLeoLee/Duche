@@ -53,7 +53,7 @@ fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  cmd.insert_resource(a);
 }
 fn label(cmd:&mut Commands,parent:Entity,key:Hud,size:f32,x:f32,y:f32){let e=comic::text(cmd,parent,"",size,Color::WHITE,comic::at(x,y));cmd.entity(e).insert(key);}
-fn action(cmd:&mut Commands,assets:&AssetServer,a:ButtonAction,title:&str,img:&str,node:Node,skill:Option<usize>){let e=cmd.spawn((a,Button,Hovered::default(),node,GlobalZIndex(8),ImageNode::new(assets.load(img)))).id();let t=comic::text(cmd,e,title,13.,Color::WHITE,Node{position_type:PositionType::Absolute,bottom:Val::Px(-12.),left:Val::Px(0.),right:Val::Px(0.),justify_content:JustifyContent::Center,..default()});if let Some(i)=skill{cmd.entity(t).insert(Hud::Skill(i));}}
+fn action(cmd:&mut Commands,assets:&AssetServer,a:ButtonAction,title:&str,img:&str,node:Node,skill:Option<usize>){let e=cmd.spawn((a,Button,Hovered::default(),node,GlobalZIndex(8),ImageNode::new(assets.load(img.to_owned())))).id();let t=comic::text(cmd,e,title,13.,Color::WHITE,Node{position_type:PositionType::Absolute,bottom:Val::Px(-12.),left:Val::Px(0.),right:Val::Px(0.),justify_content:JustifyContent::Center,..default()});if let Some(i)=skill{cmd.entity(t).insert(Hud::Skill(i));}}
 fn ui(mut cmd:Commands,assets:Res<AssetServer>){
  let score=comic::frame(&mut cmd,Node{position_type:PositionType::Absolute,left:Val::Percent(30.),top:Val::Px(8.),width:Val::Percent(40.),height:Val::Px(77.),..default()},Skin::Gold);
  comic::text(&mut cmd,score,"ICE BREAKOUT / 5V5",24.,Color::srgb(0.77,0.94,1.),comic::at(22.,8.));label(&mut cmd,score,Hud::Score,20.,22.,40.);
