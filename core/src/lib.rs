@@ -1,3 +1,4 @@
+pub mod ice;
 use serde::{Serialize, Deserialize};
 pub mod catalog;
 pub mod arena;

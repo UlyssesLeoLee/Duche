@@ -1,0 +1,65 @@
+//! ICE BREAKOUT: authoritative fixed-step surface dynamics, separate from road mode.
+use serde::{Serialize,Deserialize};
+use std::ops::{Add,Sub,Mul};
+pub const DT:f32=1./60.;
+pub const R:f32=30.;
+pub const H:f32=14.;
+pub const SAFE:f32=R+2.4;
+pub const LIMIT:f32=R+12.;
+#[derive(Clone,Copy,Debug,Default,PartialEq,Serialize,Deserialize)]
+pub struct V{pub x:f32,pub z:f32}
+impl V{pub fn new(x:f32,z:f32)->Self{Self{x,z}}pub fn dot(self,b:Self)->f32{self.x*b.x+self.z*b.z}pub fn len(self)->f32{self.dot(self).sqrt()}pub fn unit(self)->Self{let l=self.len();if l>0.0001{self*(1./l)}else{Self::default()}}pub fn cap(self,m:f32)->Self{if self.len()>m{self.unit()*m}else{self}}}
+impl Add for V{type Output=Self;fn add(self,b:Self)->Self{Self::new(self.x+b.x,self.z+b.z)}}impl Sub for V{type Output=Self;fn sub(self,b:Self)->Self{Self::new(self.x-b.x,self.z-b.z)}}impl Mul<f32> for V{type Output=Self;fn mul(self,b:f32)->Self{Self::new(self.x*b,self.z*b)}}
+pub fn height(p:V)->f32{H*(p.len()/R).min(1.).powi(4)}
+pub fn gradient(p:V)->V{let r=p.len();if r>=R{V::default()}else{p.unit()*(4.*H/R*(r/R).powi(3))}}
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Role{Ares,Phantom,Titan,Nemesis,Hephaestus}
+impl Role{pub const ALL:[Self;5]=[Self::Ares,Self::Phantom,Self::Titan,Self::Nemesis,Self::Hephaestus];pub fn name(self)->&'static str{match self{Self::Ares=>"ARES",Self::Phantom=>"PHANTOM",Self::Titan=>"TITAN",Self::Nemesis=>"NEMESIS",Self::Hephaestus=>"HEPHAESTUS"}}fn stats(self)->(f32,f32,f32){match self{Self::Ares=>(1.2,6.8,19.),Self::Phantom=>(0.8,7.7,22.),Self::Titan=>(1.75,6.3,18.),Self::Nemesis=>(1.05,7.,20.),Self::Hephaestus=>(1.15,6.9,20.)}}}
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Upgrade{Engine,Grip,Mass,Battery,Boost,Ram,Shield,Tow}
+impl Upgrade{pub const ALL:[Self;8]=[Self::Engine,Self::Grip,Self::Mass,Self::Battery,Self::Boost,Self::Ram,Self::Shield,Self::Tow];pub fn name(self)->&'static str{match self{Self::Engine=>"TURBO ENGINE",Self::Grip=>"ICE GRIP",Self::Mass=>"REINFORCED FRAME",Self::Battery=>"NITRO BATTERY",Self::Boost=>"BOOST CORE",Self::Ram=>"IMPACT CORE",Self::Shield=>"ICE SHIELD",Self::Tow=>"RESCUE MAGNET"}}pub fn detail(self)->&'static str{match self{Self::Engine=>"+12% drive power",Self::Grip=>"+25% lateral control",Self::Mass=>"+15% mass",Self::Battery=>"+10 energy capacity",Self::Boost=>"+2 boost impulse",Self::Ram=>"+2 ram impulse",Self::Shield=>"+0.4s shield",Self::Tow=>"+2m tow reach"}}pub fn index(self)->usize{self as usize}}
+#[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]pub struct Input{pub drive:V,pub boost:bool,pub ram:bool,pub shield:bool,pub tow:bool,pub choice:Option<usize>}
+#[derive(Clone,Debug,Serialize,Deserialize)]pub struct Racer{pub role:Role,pub team:usize,pub p:V,pub v:V,pub heading:V,pub hp:f32,pub energy:f32,pub ranks:[u8;8],pub choices:Vec<Upgrade>,pub upgrades:u32,pub xp:u32,pub cd:[u32;4],pub shield:u32,pub stun:u32,pub returns:u32,pub assists:u32,pub outside:bool,pub last_escape:u32,pub last_hit:u32}
+impl Racer{fn new(role:Role,team:usize,p:V)->Self{Self{role,team,p,v:V::default(),heading:p.unit(),hp:100.,energy:100.,ranks:[0;8],choices:vec![],upgrades:0,xp:0,cd:[0;4],shield:0,stun:0,returns:0,assists:0,outside:false,last_escape:0,last_hit:0}}pub fn capacity(&self)->f32{100.+10.*self.ranks[3]as f32}pub fn mass(&self)->f32{self.role.stats().0*(1.+0.15*self.ranks[2]as f32)}pub fn car_level(&self)->u32{1+self.ranks[..4].iter().map(|x|*x as u32).sum::<u32>()}pub fn skill_level(&self)->u32{1+self.ranks[4..].iter().map(|x|*x as u32).sum::<u32>()}}
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Result{Blue,Red,Draw}
+#[derive(Clone,Copy,Debug,Serialize,Deserialize)]pub struct Orb{pub p:V,pub ready:u32}
+#[derive(Clone,Debug,Serialize,Deserialize)]pub struct World{pub tick:u32,pub seed:u64,pub cars:Vec<Racer>,pub orbs:Vec<Orb>,pub result:Option<Result>,pub collisions:u32,pub friendly_pushes:u32,pub rescues:u32}
+impl World{
+ pub fn new(seed:u64,role:Role)->Self{let mut cars=vec![];for team in 0..2{for i in 0..5{let a=(i as f32-2.)*0.24+team as f32*std::f32::consts::PI;cars.push(Racer::new(if team==0&&i==0{role}else{Role::ALL[i]},team,V::new(a.cos()*8.,a.sin()*8.)));}}let orbs=(0..16).map(|i|{let a=i as f32*std::f32::consts::TAU/8.+(seed%100)as f32*0.03;Orb{p:V::new(a.cos(),a.sin())*if i<8{11.}else{20.},ready:0}}).collect();Self{tick:0,seed,cars,orbs,result:None,collisions:0,friendly_pushes:0,rescues:0}}
+ pub fn counts(&self)->[usize;2]{let mut n=[0;2];for c in &self.cars{if c.outside{n[c.team]+=1;}}n}
+ pub fn resolve(&mut self){if self.result.is_some(){return;}for c in &mut self.cars{let outside=c.p.len()>=SAFE;if c.outside&&!outside{c.returns+=1;}if !c.outside&&outside{c.last_escape=self.tick;}c.outside=outside;}self.result=match self.counts(){[5,5]=>Some(Result::Draw),[5,_]=>Some(Result::Blue),[_,5]=>Some(Result::Red),_=>None};}
+ fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add(i as u64*31)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
+ pub fn bot(&self,i:usize)->Input{let c=&self.cars[i];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let ally=self.cars.iter().enumerate().filter(|(j,o)|*j!=i&&o.team==c.team&&!o.outside).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len()));let nearest_enemy=self.cars.iter().filter(|o|o.team!=c.team&&!o.outside).any(|o|(o.p-c.p).len()<4.);let mut aim=radial;let mut tow=false;if c.outside{if let Some((j,a))=ally{let d=(a.p-c.p).len();tow=d<18.+2.*c.ranks[7]as f32;let rescuer=self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside).map(|(j,_)|j).min()==Some(i);let stuck=self.tick.saturating_sub(c.last_escape)>600&&a.p.len()<R*0.65;if rescuer&&stuck&&self.tick%1800<360&&j!=i{aim=(a.p-c.p).unit();}else{let target=a.p.unit()*(SAFE+2.);aim=((target-c.p)*0.7-c.v*0.45).cap(1.);}}else{aim=V::default();}}else if c.p.len()>R*0.65&&c.v.dot(radial)<1.&&c.energy<25.&&self.tick%480<160{aim=radial*(-1.);}else{let offset=((i as f32*1.7+self.tick as f32*0.002).sin())*0.25;aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
+ Input{drive:aim,boost:!c.outside&&c.p.len()>R*0.48&&c.v.dot(radial)>1.,ram:!c.outside&&nearest_enemy,shield:nearest_enemy,tow,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|matches!(u,Upgrade::Engine|Upgrade::Boost)).unwrap_or(0))}}}
+ pub fn step(&mut self,inputs:[Input;10]){if self.result.is_some(){return;}self.tick+=1;let overtime=(self.tick.saturating_sub(60*180)as f32/(60.*60.)).min(3.);
+ for i in 0..10{let a=inputs[i];let c=&mut self.cars[i];if let Some(k)=a.choice{if let Some(u)=c.choices.get(k).copied(){if c.ranks[u.index()]<3{c.ranks[u.index()]+=1;c.upgrades+=1;}c.choices.clear();}}
+ for cd in &mut c.cd{*cd=cd.saturating_sub(1);}c.shield=c.shield.saturating_sub(1);c.stun=c.stun.saturating_sub(1);c.energy=(c.energy+DT*if c.outside{5.}else{9.+3.*overtime}).min(c.capacity());if c.stun>0{continue;}
+ let d=if a.drive.x.is_finite()&&a.drive.z.is_finite(){a.drive.cap(1.)}else{V::default()};if d.len()>0.05{c.heading=(c.heading*0.92+d*0.08).unit();}
+ let(_,power,max)=c.role.stats();let g=gradient(c.p);let gravity=g*(-9.81/(1.+g.dot(g)));let lateral=c.v-c.heading*c.v.dot(c.heading);
+ let traction=if c.p.len()>=R{1.9}else{0.65+0.16*c.ranks[1]as f32};
+ let acceleration=d*(power*(1.+0.12*c.ranks[0]as f32)+overtime*2.)+gravity-lateral*traction-c.v*if d.len()<0.05&&c.outside{2.8}else{0.13};
+ c.v=c.v+acceleration*DT;
+ if a.boost&&c.cd[0]==0&&c.energy>=24.{c.energy-=24.;c.cd[0]=if c.role==Role::Phantom{180}else{240};c.v=c.v+c.heading*(8.+2.*c.ranks[4]as f32);}
+ if a.ram&&c.cd[1]==0&&c.energy>=20.{c.energy-=20.;c.cd[1]=210;c.v=c.v+c.heading*(if c.role==Role::Titan{7.}else{4.}+2.*c.ranks[5]as f32);}
+ if a.shield&&c.cd[2]==0&&c.energy>=18.{c.energy-=18.;c.cd[2]=300;c.shield=90+24*c.ranks[6]as u32+if c.role==Role::Titan{30}else{0};}
+ c.v=c.v.cap(max+2.*c.ranks[0]as f32+8.+overtime*4.);
+ }
+ // Tow pulls toward its caster, friendly or hostile, never teleports or changes escape state.
+ for i in 0..10{if !inputs[i].tow||self.cars[i].stun>0||self.cars[i].cd[3]>0||self.cars[i].energy<22.{continue;}let c=&self.cars[i];let reach=12.+2.*c.ranks[7]as f32+if matches!(c.role,Role::Nemesis|Role::Hephaestus){4.}else{0.};let target=(0..10).filter(|j|*j!=i&&!self.cars[*j].outside&&(self.cars[*j].p-c.p).len()<reach).min_by(|a,b|{let score=|j:usize|(self.cars[j].p-c.p).len()+if self.cars[j].team!=c.team{8.}else{0.};score(*a).total_cmp(&score(*b))});if let Some(j)=target{let same=self.cars[j].team==c.team;let impulse=(c.p-self.cars[j].p).unit()*(if c.role==Role::Hephaestus{8.}else{6.}+c.ranks[7]as f32);let resist=if self.cars[j].shield>0&&!same{0.35}else{1.};self.cars[j].v=self.cars[j].v+impulse*resist;self.cars[i].energy-=22.;self.cars[i].cd[3]=240;if same{self.cars[i].assists+=1;self.rescues+=1;}}}
+ for c in &mut self.cars{if c.stun==0{c.p=c.p+c.v*DT;}let r=c.p.len();if r>LIMIT{let n=c.p.unit();c.p=n*LIMIT;c.v=c.v-n*(c.v.dot(n).max(0.)*1.5);}}
+ // Pairwise impulse and overlap correction. Friendly cars transmit momentum without HP damage.
+ for i in 0..10{for j in i+1..10{let (left,right)=self.cars.split_at_mut(j);let a=&mut left[i];let b=&mut right[0];if a.stun>0||b.stun>0{continue;}let delta=b.p-a.p;let l=delta.len();if l>=3.0{continue;}let n=if l>0.001{delta*(1./l)}else{V::new(1.,0.)};let ia=1./a.mass();let ib=1./b.mass();let overlap=3.0-l;a.p=a.p-n*(overlap*ia/(ia+ib));b.p=b.p+n*(overlap*ib/(ia+ib));let close=(a.v-b.v).dot(n);if close<=0.{continue;}let impulse=1.22*close/(ia+ib);let ally=a.team==b.team;a.v=a.v-n*(impulse*ia*if !ally&&a.shield>0{0.45}else{1.});b.v=b.v+n*(impulse*ib*if !ally&&b.shield>0{0.45}else{1.});if close>2.{self.collisions+=1;if ally{self.friendly_pushes+=1;}else{let dmg=(close-2.)*1.5;a.hp=(a.hp-dmg*if a.shield>0{0.3}else{1.}).max(0.);b.hp=(b.hp-dmg*if b.shield>0{0.3}else{1.}).max(0.);a.last_hit=self.tick;b.last_hit=self.tick;}}}}
+ for (i,c) in self.cars.iter_mut().enumerate(){if c.hp<=0.{let a=i as f32*2.39996;c.p=V::new(a.cos(),a.sin())*5.;c.v=V::default();c.hp=100.;c.energy=25.;c.stun=120;}if c.p.len()<R&&self.tick%900==0{c.xp+=1;}for orb in &mut self.orbs{if self.tick>=orb.ready&&(orb.p-c.p).len()<2.6&&c.stun==0{orb.ready=self.tick+540;c.xp+=1;c.energy=(c.energy+14.).min(c.capacity());}}}
+ for i in 0..10{self.offer(i);}self.resolve();
+ }
+ pub fn bot_step(&mut self){let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}
+}
+#[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
+#[test]fn individual_escape_not_win(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,None);}
+#[test]fn all_five_same_team_required(){let mut w=world();for i in 0..4{w.cars[i].p=V::new(SAFE+1.,0.);}w.cars[5].p=V::new(-SAFE-1.,0.);w.resolve();assert_eq!(w.counts(),[4,1]);assert_eq!(w.result,None);w.cars[4].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.result,Some(Result::Blue));}
+#[test]fn return_revokes_escape(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();w.cars[0].p=V::new(R-1.,0.);w.resolve();assert_eq!(w.counts(),[0,0]);assert_eq!(w.cars[0].returns,1);}
+#[test]fn simultaneous_draw(){let mut w=world();for c in &mut w.cars{c.p=V::new(SAFE+1.,0.);}w.resolve();assert_eq!(w.result,Some(Result::Draw));}
+#[test]fn friend_push_no_damage(){let mut w=world();w.cars[0].p=V::new(0.,0.);w.cars[1].p=V::new(2.8,0.);w.cars[0].v=V::new(12.,0.);for i in 2..10{w.cars[i].p=V::new(0.,10.+i as f32*3.2);}w.step([Input::default();10]);assert_eq!(w.cars[0].hp,100.);assert_eq!(w.cars[1].hp,100.);assert!(w.cars[1].v.x>0.);assert!(w.friendly_pushes>0);}
+#[test]fn tow_can_rescue_from_outside(){let mut w=world();w.cars[0].p=V::new(SAFE+2.,0.);w.cars[1].p=V::new(R-2.,0.);w.resolve();let mut a=[Input::default();10];a[0].tow=true;w.step(a);assert!(w.cars[1].v.x>0.);assert_eq!(w.rescues,1);}
+#[test]fn upgrades_live_and_separate(){let mut w=world();w.cars[0].xp=3;w.step([Input::default();10]);assert!(w.cars[0].choices.iter().all(|u|u.index()<4));let mut a=[Input::default();10];a[0].choice=Some(0);w.cars[0].xp=3;w.step(a);assert_eq!(w.tick,2);assert_eq!(w.cars[0].car_level(),2);assert!(w.cars[0].choices.iter().all(|u|u.index()>=4));}
+#[test]fn downhill_gravity(){let mut w=world();w.cars[0].p=V::new(25.,0.);w.step([Input::default();10]);assert!(w.cars[0].v.x<0.);}
+#[test]fn deterministic_finite(){let mut a=world();let mut b=world();for _ in 0..1800{a.bot_step();b.bot_step();}assert_eq!(a.counts(),b.counts());for (x,y) in a.cars.iter().zip(&b.cars){assert_eq!(x.p,y.p);assert!(x.p.x.is_finite()&&x.p.z.is_finite());}}
+}
