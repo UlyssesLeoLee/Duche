@@ -62,7 +62,7 @@ impl World{
 #[test]fn upgrades_live_and_separate(){let mut w=world();w.cars[0].xp=3;w.step([Input::default();10]);assert!(w.cars[0].choices.iter().all(|u|u.index()<4));let mut a=[Input::default();10];a[0].choice=Some(0);w.cars[0].xp=3;w.step(a);assert_eq!(w.tick,2);assert_eq!(w.cars[0].car_level(),2);assert!(w.cars[0].choices.iter().all(|u|u.index()>=4));}
 #[test]fn full_red_team_wins_even_if_blue_has_four(){let mut w=world();for i in 0..10{if i!=4{w.cars[i].p=V::new(SAFE+1.,0.);}}w.resolve();assert_eq!(w.counts(),[4,5]);assert_eq!(w.result,Some(Result::Red));}
 #[test]fn respawn_does_not_eliminate(){let mut w=world();w.cars[0].hp=0.;w.step([Input::default();10]);assert_eq!(w.cars.len(),10);assert!(w.cars[0].stun>0);assert!(!w.cars[0].outside);assert_eq!(w.result,None);}
-#[test]fn steering_can_reverse(){let mut w=world();let heading=w.cars[0].heading;let mut a=[Input::default();10];a[0].drive=heading*(-1.);for _ in 0..60{w.step(a);}assert!(w.cars[0].heading.dot(heading)<-0.8);}
+#[test]fn steering_can_reverse(){let mut w=world();let heading=w.cars[0].heading;let mut a=[Input::default();10];a[0].drive=heading*(-1.);for _ in 0..60{w.step(a);}assert!(w.cars[0].heading.dot(heading)< -0.8);}
 #[test]fn downhill_gravity(){let mut w=world();w.cars[0].p=V::new(25.,0.);w.step([Input::default();10]);assert!(w.cars[0].v.x<0.);}
 #[test]fn deterministic_finite(){let mut a=world();let mut b=world();for _ in 0..1800{a.bot_step();b.bot_step();}assert_eq!(a.counts(),b.counts());for (x,y) in a.cars.iter().zip(&b.cars){assert_eq!(x.p,y.p);assert!(x.p.x.is_finite()&&x.p.z.is_finite());}}
 }
