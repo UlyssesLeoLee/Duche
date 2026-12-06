@@ -22,7 +22,7 @@ pub fn run(){
  let assets=std::env::var("DUCHE_ASSETS").unwrap_or_else(|_|std::fs::canonicalize("assets").unwrap_or_else(|_|std::env::current_exe().unwrap_or_default().parent().unwrap_or(std::path::Path::new(".")).join("assets")).to_string_lossy().into_owned());
  App::new().insert_resource(ClearColor(Color::srgb(0.025,0.045,0.10))).insert_resource(Time::<Fixed>::from_hz(60.)).insert_resource(Match{sim:Sim::new(seed,role),role,capture,bot:capture,input:Drive::default(),latched:[false;4],choice:None,frames:0,captures:0})
  .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin{file_path:assets,..default()}).set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / ICE BREAKOUT 5V5".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_plugins(MaterialPlugin::<InkMaterial>::default()).add_systems(Startup,(scene,ui)).add_systems(PreUpdate,(crate::ui_scale,read_input).chain()).add_systems(FixedUpdate,step).add_systems(Update,(comic::apply,visuals,hud,capture).chain()).run();
+ .add_plugins(MaterialPlugin::<InkMaterial>::default()).add_systems(Startup,(scene,ui)).add_systems(PreUpdate,(crate::ui_scale,read_input).chain()).add_systems(FixedUpdate,step).add_systems(Update,(comic::apply,visuals,hud,capture_frame).chain()).run();
 }
 fn ground_mesh()->Mesh{
  let mut p=vec![];let mut n=vec![];let mut uv=vec![];let mut ix=vec![];let seg=160usize;let rings=44usize;
@@ -38,14 +38,14 @@ fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  cmd.spawn((PointLight{intensity:220000.,range:70.,color:Color::srgb(0.15,0.45,1.),..default()},Transform::from_xyz(0.,18.,0.)));
  let ice=ms.add(StandardMaterial{base_color:Color::srgb(0.12,0.39,0.68),metallic:0.28,perceptual_roughness:0.24,..default()});
  cmd.spawn((Mesh3d(meshes.add(ground_mesh())),MeshMaterial3d(ice),Transform::IDENTITY));
- let light=glow(&mut ms,0.18,0.85,2.0);let stripe=mat(&mut ms,Color::srgb(0.20,0.49,0.73));let dark=mat(&mut ms,Color::srgb(0.055,0.12,0.22));let snow=mat(&mut ms,Color::srgb(0.55,0.76,0.9));let red=mat(&mut ms,Color::srgb(0.82,0.12,0.19));
+ let light=glow(&mut ms,0.18,0.85,2.0);let stripe=mat(&mut ms,Color::srgb(0.20,0.49,0.73));let dark=mat(&mut ms,Color::srgb(0.055,0.12,0.22));let snow=mat(&mut ms,Color::srgb(0.55,0.76,0.9));let red=a.paint[3].clone();
  // Segmented markings conform to the same analytic surface; the entire rim is open.
  for j in 0..120{let ang=j as f32*std::f32::consts::TAU/120.;let u=V::new(ang.cos(),ang.sin());let tang=Vec3::new(-u.z,0.,u.x);
  for rad in [12.,20.,27.,30.2,SAFE]{let v=u*rad;let e=block(&mut cmd,&a,point(v,0.045),Vec3::new(0.12,0.045,rad*0.052),if rad>=30.{a.gold.clone()}else{stripe.clone()});cmd.entity(e).insert(Transform::from_translation(point(v,0.045)).with_rotation(Quat::from_rotation_arc(Vec3::Z,tang)).with_scale(Vec3::new(0.12,0.045,rad*0.052)));}
  if j%3==0{let v=u*(LIMIT+0.8);let e=block(&mut cmd,&a,point(v,0.8),Vec3::new(0.65,1.6,2.1),dark.clone());cmd.entity(e).insert(Transform::from_translation(point(v,0.8)).with_rotation(Quat::from_rotation_arc(Vec3::Z,tang)).with_scale(Vec3::new(0.65,1.6,2.1)));if j%12==0{block(&mut cmd,&a,point(v,4.2),Vec3::new(0.28,6.5,0.28),dark.clone());block(&mut cmd,&a,point(v,7.4),Vec3::new(2.7,0.65,0.55),a.white.clone());}}
  if j%5==0{let v=u*(LIMIT+5.);shape(&mut cmd,&a,meshes.add(Cone::new(0.5,1.)),point(v,1.7),Vec3::new(7.,8.+(j%7)as f32,7.),snow.clone());}
  }
- for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{a.blue.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));for x in [-0.7,0.7]{part(&mut cmd,&a,root,Vec3::new(x,0.76,2.1),Vec3::new(0.35,0.36,0.65),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,0.76,2.45),Vec3::new(0.26,0.23,0.10),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
+ for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{a.blue.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));if i==0{let marker=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.12,0.).with_scale(Vec3::new(1.55,0.10,2.15)))).id();cmd.entity(root).add_child(marker);}for x in [-0.7,0.7]{part(&mut cmd,&a,root,Vec3::new(x,0.76,2.1),Vec3::new(0.35,0.36,0.65),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,0.76,2.45),Vec3::new(0.26,0.23,0.10),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
  let e=cmd.spawn((Shield(i),Mesh3d(a.ring.clone()),MeshMaterial3d(light.clone()),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
  let e=cmd.spawn((Trail(i),Mesh3d(a.cube.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
  }
@@ -98,4 +98,4 @@ fn hud(g:Res<Match>,assets:Res<AssetServer>,mut labels:Query<(&Hud,&mut Text),(W
  for(i,mut im)in &mut icons{if let Some(u)=c.choices.get(i.0){let index=match u{Upgrade::Engine=>1,Upgrade::Grip=>12,Upgrade::Mass=>0,Upgrade::Battery=>4,Upgrade::Boost=>16,Upgrade::Ram=>6,Upgrade::Shield=>13,Upgrade::Tow=>2};let next=comic::icon(&assets,index);if im.rect!=next.rect{*im=next;}}}
  for mut v in &mut end{*v=if s.result.is_some(){Visibility::Visible}else{Visibility::Hidden};}
 }
-fn capture(mut cmd:Commands,mut g:ResMut<Match>){if !g.capture{return;}g.frames+=1;let thresholds=[45,100,180];if (g.captures as usize)<thresholds.len()&&g.frames>=thresholds[g.captures as usize]{g.captures+=1;let path=format!("screenshots/ice-{:02}.png",g.captures);cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(path));}}
+fn capture_frame(mut cmd:Commands,mut g:ResMut<Match>){if !g.capture{return;}g.frames+=1;let thresholds=[45,100,180];if (g.captures as usize)<thresholds.len()&&g.frames>=thresholds[g.captures as usize]{g.captures+=1;let path=format!("screenshots/ice-{:02}.png",g.captures);cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(path));}}
