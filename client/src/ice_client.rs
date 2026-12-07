@@ -80,7 +80,11 @@ fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  if j%10==0{let v=u*(LIMIT+13.);shape(&mut cmd,&a,meshes.add(Cone::new(0.5,1.)),point(v,-4.),Vec3::new(21.,20.+(j%7)as f32*2.8,19.),snow.clone());}
  if j%12==0{let v=u*(LIMIT-0.8);cmd.spawn((PointLight{intensity:78000.,range:35.,color:Color::srgb(0.42,0.72,1.),..default()},Transform::from_translation(point(v,5.5))));}
  }
- for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{a.blue.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));if i==0{let marker=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.12,0.).with_scale(Vec3::new(1.55,0.10,2.15)))).id();cmd.entity(root).add_child(marker);}for x in [-0.7,0.7]{part(&mut cmd,&a,root,Vec3::new(x,0.76,2.1),Vec3::new(0.35,0.36,0.65),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,0.76,2.45),Vec3::new(0.26,0.23,0.10),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
+ for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{a.blue.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));if i==0{let marker=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.12,0.).with_scale(Vec3::new(1.55,0.10,2.15)))).id();cmd.entity(root).add_child(marker);}// Racing bodywork and visible team accents, shared real meshes.
+ for side in [-1.,1.]{part(&mut cmd,&a,root,Vec3::new(side*1.04,0.79,-1.34),Vec3::new(0.33,0.32,1.05),if i==0{a.gold.clone()}else{a.ink.clone()},true);part(&mut cmd,&a,root,Vec3::new(side*0.75,1.37,1.58),Vec3::new(0.12,0.46,0.14),a.ink.clone(),true);}
+ part(&mut cmd,&a,root,Vec3::new(0.,1.61,1.68),Vec3::new(2.15,0.12,0.51),if c.team==0{a.blue.clone()}else{red.clone()},true);
+ part(&mut cmd,&a,root,Vec3::new(0.,0.94,-1.47),Vec3::new(0.31,0.09,1.12),a.white.clone(),false);
+ for x in [-0.7,0.7]{part(&mut cmd,&a,root,Vec3::new(x,0.76,2.1),Vec3::new(0.35,0.36,0.65),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,0.76,2.45),Vec3::new(0.26,0.23,0.10),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
  let e=cmd.spawn((Shield(i),Mesh3d(a.ring.clone()),MeshMaterial3d(light.clone()),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
  let e=cmd.spawn((Trail(i),Mesh3d(a.cube.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
  }
