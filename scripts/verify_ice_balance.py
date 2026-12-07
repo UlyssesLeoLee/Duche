@@ -4,6 +4,10 @@ s=Path("screenshots/ice-audit.log").read_text()
 m=re.search(r"ICE_CASES=50 blue=(\d+) red=(\d+) draw=(\d+) unresolved=(\d+) rescues=(\d+) pushes=(\d+)",s)
 d=re.search(r"ICE_DURATION min=(\d+) median=(\d+) max=(\d+)",s)
 assert m and d
+gear=re.search(r'ICE_DECK forged=(\d+) fused=(\d+) linked=(\d+) supported=(\d+) builds=(\d+)',s)
+assert gear, 'missing ordered equipment telemetry'
+print('ICE_DECK_COUNTS',gear.groups())
+assert int(gear.group(1))>0 and int(gear.group(5))>=5, 'no rank growth or build diversity'
 moba=re.search(r'ICE_MOBA pushed_out=(\d+) knocked_in=(\d+) items=(\d+) weapon_hits=(\d+)',s)
 assert moba, 'missing MOBA audit telemetry'
 print('ICE_MOBA_COUNTS',moba.groups())
