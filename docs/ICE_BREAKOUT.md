@@ -17,3 +17,6 @@ Preserves V2.1 authoritative physics and balance unchanged. New forward ice mate
 
 ### V2.2 build hotfix
 CI run 47798393993 passed all 63 core tests but failed workspace compilation with E0596 in mirror_update. Bind the Bevy mutable asset guard as `mut m` before updating its extension. No shader, gameplay, balance or test changes. Runtime shader validation and real screenshot review remain mandatory.
+
+### V2.2.2 black-frame regression
+V2.2.1 CI reported success but four of five actual screenshots lacked visible world geometry. Contest central crop was 99.09% clear-color pixels. Logs did not show shader errors; replay camera coordinates were above the ice, with upgrade sightline clearance only 0.38m. Leading hypothesis is asynchronous render pipeline startup before the fixed-frame capture, not a confirmed diagnosis. Review mode now uses synchronous pipeline compilation, a minimum 90 frames and 8 seconds of real elapsed time, and terrain-aware sightline clearance with end-of-match overview. World-only pixel coverage gate rejects the four bad prior frames and accepts all five V2.1 frames plus the V2.2.1 opening (local comparison). Gate is a missing-world/darkness heuristic, not aesthetic acceptance or proof every mesh is visible. No simulation changes. Requires actual rerun to establish whether the black-frame cause has been eliminated.

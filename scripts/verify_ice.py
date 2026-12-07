@@ -8,6 +8,14 @@ for p in sorted((root/"ice-review").glob("*.png")):
  with Image.open(p) as im:
   assert im.size==(1280,720)
   assert ImageStat.Stat(im.convert("L")).stddev[0]>=10
+  # Fixed HUD-free world samples (1280x720): skip the central result modal,
+  # upgrade cards, nameplate-heavy region and corner controls.
+  rgb=im.convert("RGB")
+  regions=[(260,100,1020,195),(260,200,375,500),(905,200,1020,440),(390,435,900,510)]
+  pixels=[p for box in regions for p in rgb.crop(box).getdata()]
+  visible=sum(max(p)>75 for p in pixels)/len(pixels)
+  print("ICE_WORLD_COVERAGE",p.stem,round(visible,4))
+  assert visible>=0.20,f"3D world missing or too dark: {p.name} ({visible:.2%})"
   h=hashlib.sha256(im.tobytes()).hexdigest()
   assert h not in seen, f"Duplicate image {p}"
   seen.add(h)

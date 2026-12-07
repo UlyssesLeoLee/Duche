@@ -29,7 +29,7 @@ pub fn run(){
  let state=std::env::args().find_map(|a|a.strip_prefix("--ice-state=").map(str::to_owned));let review=state.is_some();let capture=review||std::env::args().any(|a|a=="--ice-capture");let seed=if capture{37}else{std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t|t.as_nanos()as u64).unwrap_or(37)};
  let assets=std::env::var("DUCHE_ASSETS").unwrap_or_else(|_|std::fs::canonicalize("assets").unwrap_or_else(|_|std::env::current_exe().unwrap_or_default().parent().unwrap_or(std::path::Path::new(".")).join("assets")).to_string_lossy().into_owned());
  App::new().insert_resource(ClearColor(Color::srgb(0.025,0.045,0.10))).insert_resource(Time::<Fixed>::from_hz(60.)).insert_resource(Match{sim:state.map(|path|serde_json::from_slice::<Sim>(&std::fs::read(path).expect("ice replay file")).expect("ice replay state")).unwrap_or_else(||Sim::new(seed,role)),role,capture,review,bot:capture,input:Drive::default(),latched:[false;4],choice:None,frames:0,captures:0})
- .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin{file_path:assets,..default()}).set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / ICE BREAKOUT 5V5".into(),resolution:(1280,720).into(),..default()}),..default()}))
+ .add_plugins(DefaultPlugins.set(bevy::render::RenderPlugin{synchronous_pipeline_compilation:review,..default()}).set(bevy::asset::AssetPlugin{file_path:assets,..default()}).set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / ICE BREAKOUT 5V5".into(),resolution:(1280,720).into(),..default()}),..default()}))
  .add_plugins((MaterialPlugin::<InkMaterial>::default(),MaterialPlugin::<IceMaterial>::default())).add_systems(Startup,(scene,ui)).add_systems(PreUpdate,(crate::ui_scale,read_input).chain()).add_systems(FixedUpdate,step).add_systems(Update,(comic::apply,visuals,mirror_update,exhaust_update,camera_follow,plates,hud,capture_frame).chain()).run();
 }
 fn ground_mesh()->Mesh{
@@ -149,7 +149,20 @@ fn mirror_update(g:Res<Match>,mirror:Res<Mirror>,mut mats:ResMut<Assets<IceMater
  let stamp=(g.sim.seed,g.sim.tick);if *last==Some(stamp){return;}*last=Some(stamp);if let Some(mut m)=mats.get_mut(&mirror.0){let mut data=ReflectionData::default();for(i,c)in g.sim.cars.iter().enumerate(){let s=if i==0{1.22}else{1.08};let grad=ice::gradient(c.p);let up=Vec3::new(-grad.x,1.,-grad.z).normalize();let f=Vec3::new(c.heading.x,grad.dot(c.heading),c.heading.z).normalize_or_zero();let pos=point(c.p,0.08)+up*(0.70*s);data.centers[i]=pos.extend(c.team as f32);data.axes[i]=f.extend(s);data.boosts[i]=Vec4::new(if c.cd[0]>310&&c.v.len()>4.{1.}else{0.},0.,0.,0.);}m.extension.reflection=data;}
 }
 fn exhaust_update(g:Res<Match>,mut q:Query<(&Exhaust,&mut Transform,&mut Visibility)>){for(e,mut t,mut v)in &mut q{let c=&g.sim.cars[e.0];let active=c.cd[0]>310&&c.v.len()>4.;*v=if active{Visibility::Inherited}else{Visibility::Hidden};let len=1.6+0.5*(g.sim.tick as f32*0.31+e.1).sin();*t=Transform::from_xyz(e.1,0.75,2.45+len*0.45).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)).with_scale(Vec3::new(0.32,len,0.32));}}
-fn camera_follow(g:Res<Match>,time:Res<Time>,mut q:Query<&mut Transform,With<IceCamera>>){let c=&g.sim.cars[0];let p=c.p;let y=ice::height(p);let center=Vec3::new(p.x*0.9,y+2.8,p.z-5.0);let cam=V::new(p.x*0.82,p.z+24.);let desired=Vec3::new(cam.x,(y+20.).max(ice::height(cam)+7.),cam.z);let blend=1.-(-time.delta_secs()*7.).exp();for mut tr in &mut q{let target=Transform::from_translation(desired).looking_at(center,Vec3::Y);if g.review{*tr=target;}else{tr.translation=tr.translation.lerp(target.translation,blend);tr.rotation=tr.rotation.slerp(target.rotation,blend);}}}
+// Keep the live close view above the actual analytic surface, including intermediate sightline points.
+fn camera_clearance(mut position:Vec3,focus:Vec3)->Vec3{
+ for k in 0..20{let t=k as f32/20.;let p=position.lerp(focus,t);let ground=ice::height(V::new(p.x,p.z));let required=1.4-(p.y-ground);if required>0.{position.y+=required/(1.-t);}}
+ position
+}
+fn camera_follow(g:Res<Match>,time:Res<Time>,mut q:Query<&mut Transform,With<IceCamera>>){
+ let c=&g.sim.cars[0];let p=c.p;let y=ice::height(p);
+ let (focus,desired)=if g.sim.result.is_some(){(Vec3::new(0.,8.,0.),Vec3::new(0.,48.,45.))}else{
+ let target=V::new(p.x*0.9,p.z-5.);let center=Vec3::new(target.x,(y+2.8).max(ice::height(target)+2.2),target.z);
+ let cam=V::new(p.x*0.82,p.z+24.);(center,Vec3::new(cam.x,(y+20.).max(ice::height(cam)+7.),cam.z))};
+ let desired=camera_clearance(desired,focus);let blend=1.-(-time.delta_secs()*7.).exp();
+ for mut tr in &mut q{let pos=if g.review{desired}else{camera_clearance(tr.translation.lerp(desired,blend),focus)};*tr=Transform::from_translation(pos).looking_at(focus,Vec3::Y);}
+}
+
 fn plates(g:Res<Match>,cam:Query<(&Camera,&GlobalTransform),With<IceCamera>>,scale:Res<bevy::ui::UiScale>,windows:Query<&Window,With<PrimaryWindow>>,mut roots:Query<(&Plate,&mut Node,&mut Visibility),Without<PlateFill>>,mut fills:Query<(&PlateFill,&mut Node),Without<Plate>>,mut labels:Query<(&PlateLabel,&mut Text)>){
  let Ok((camera,transform))=cam.single()else{return;};let Ok(window)=windows.single()else{return;};let width=window.width()/scale.0;let height=window.height()/scale.0;
  let mut slots=[None;10];let mut used:Vec<Vec2>=Vec::new();let mut order:Vec<usize>=(0..10).collect();order.sort_by(|&a,&b|{let distance=|i:usize|if i==0{-1000.}else{(g.sim.cars[i].p-g.sim.cars[0].p).len()};distance(a).total_cmp(&distance(b))});
@@ -170,4 +183,4 @@ fn hud(g:Res<Match>,assets:Res<AssetServer>,mut labels:Query<(&Hud,&mut Text),(W
  for (i,mut n) in &mut bars{let fraction=match i.0{0=>c.hp/100.,1=>ice::surface_speed(c.p,c.v)/30.,_=>c.energy/c.capacity()};n.width=Val::Px(164.*fraction.clamp(0.,1.));}
  for mut v in &mut end{*v=if s.result.is_some(){Visibility::Visible}else{Visibility::Hidden};}
 }
-fn capture_frame(mut cmd:Commands,mut g:ResMut<Match>){if !g.capture{return;}g.frames+=1;if g.review{if g.frames>=45&&g.captures==0{g.captures=1;cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(std::env::var("DUCHE_ICE_PNG").unwrap_or_else(|_|"screenshots/ice-replay.png".into())));}return;}let thresholds=[45,100,180];if (g.captures as usize)<thresholds.len()&&g.frames>=thresholds[g.captures as usize]{g.captures+=1;let path=format!("screenshots/ice-{:02}.png",g.captures);cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(path));}}
+fn capture_frame(mut cmd:Commands,mut g:ResMut<Match>,time:Res<Time<Real>>){if !g.capture{return;}g.frames+=1;if g.review{if g.frames>=90&&time.elapsed_secs()>=8.&&g.captures==0{g.captures=1;cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(std::env::var("DUCHE_ICE_PNG").unwrap_or_else(|_|"screenshots/ice-replay.png".into())));}return;}let thresholds=[45,100,180];if (g.captures as usize)<thresholds.len()&&g.frames>=thresholds[g.captures as usize]{g.captures+=1;let path=format!("screenshots/ice-{:02}.png",g.captures);cmd.spawn(Screenshot::primary_window()).observe(save_to_disk(path));}}
