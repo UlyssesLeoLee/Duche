@@ -14,3 +14,6 @@ Actual V2.0 artifact showed 2-second wins, 40 blue/0 red/10 draw and duplicate i
 
 ## V2.2 visual pass
 Preserves V2.1 authoritative physics and balance unchanged. New forward ice material uses view-dependent reflections of oriented dynamic car proxy geometry (body/cabin/rear lamps/boost), real environment lighting, subtle ice normal variation, and stadium specular streaks. No claim of exact mesh SSR or ray-traced reflection. Player-relative damped lower camera keeps world-axis input, more detailed racing geometry, separated team colors, stadium deck/banners and open-rim chevrons; plate placement prioritizes player and nearby cars and suppresses overlaps, roster retains all ten statuses. Requires CI shader and visual validation; no art score before screenshots.
+
+### V2.2 build hotfix
+CI run 47798393993 passed all 63 core tests but failed workspace compilation with E0596 in mirror_update. Bind the Bevy mutable asset guard as `mut m` before updating its extension. No shader, gameplay, balance or test changes. Runtime shader validation and real screenshot review remain mandatory.
