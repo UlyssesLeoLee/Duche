@@ -6,7 +6,7 @@ use nemesis_core::{ice::{Input,Role,World,Result as Outcome},ice_net::{Request,R
 #[derive(Resource)]pub struct Network{shared:Arc<Mutex<Exchange>>}
 impl Network{
  pub fn launch(addr:String,role:Role,ranked:bool)->Self{let shared=Arc::new(Mutex::new(Exchange::default()));let copy=shared.clone();std::thread::spawn(move||worker(addr,role,ranked,copy));Self{shared}}
- pub fn exchange(&self,input:Input)->Option<World>{let mut x=self.shared.lock().unwrap();let p=&mut x.input;p.drive=input.drive;p.boost|=input.boost;p.ram|=input.ram;p.shield|=input.shield;p.tow|=input.tow;p.tow_enemy|=input.tow_enemy;p.repair|=input.repair;p.nitro|=input.nitro;p.ping|=input.ping;for i in 0..4{p.extra[i]|=input.extra[i];}if input.tow||input.tow_enemy||input.extra[2]{p.target=input.target;}if input.choice.is_some(){p.choice=input.choice;}x.snapshot.take()}
+ pub fn exchange(&self,input:Input)->Option<World>{let mut x=self.shared.lock().unwrap();let p=&mut x.input;p.drive=input.drive;p.aim=input.aim;if input.swap.is_some(){p.swap=input.swap;}p.boost|=input.boost;p.ram|=input.ram;p.shield|=input.shield;p.tow|=input.tow;p.tow_enemy|=input.tow_enemy;p.repair|=input.repair;p.nitro|=input.nitro;p.ping|=input.ping;for i in 0..4{p.extra[i]|=input.extra[i];}if input.tow||input.tow_enemy||input.extra[2]{p.target=input.target;}if input.choice.is_some(){p.choice=input.choice;}x.snapshot.take()}
  pub fn rematch(&self){let mut x=self.shared.lock().unwrap();x.rematch=true;x.snapshot=None;x.status="REMATCHING".into();}
  pub fn status(&self)->String{let x=self.shared.lock().unwrap();format!("{} {} | {} /10 | MMR {}",if x.ranked{"RANK"}else{"CASUAL"},x.status,x.humans,x.rating)}
 }
@@ -15,7 +15,7 @@ fn local_view(mut w:World,slot:usize)->World{
  // Keep local HUD/render assumption (self=0, friendly team=0) without modifying authority.
  let team=slot/5;let order=seat_order(slot);
  let mut inverse=[0;10];for (i,&j)in order.iter().enumerate(){inverse[j]=i;}
- w.cars=order.into_iter().map(|i|{let mut c=w.cars[i].clone();c.team=if c.team==team{0}else{1};c.ally_touch=c.ally_touch.map(|(j,t)|(inverse[j],t));c.enemy_touch=c.enemy_touch.map(|(j,t)|(inverse[j],t));c}).collect();if team==1{w.result=match w.result{Some(Outcome::Blue)=>Some(Outcome::Red),Some(Outcome::Red)=>Some(Outcome::Blue),x=>x};}w
+ w.cars=order.into_iter().map(|i|{let mut c=w.cars[i].clone();c.team=if c.team==team{0}else{1};c.ally_touch=c.ally_touch.map(|(j,t)|(inverse[j],t));c.enemy_touch=c.enemy_touch.map(|(j,t)|(inverse[j],t));c.deck.last_target=c.deck.last_target.map(|j|inverse[j]);c}).collect();if team==1{w.result=match w.result{Some(Outcome::Blue)=>Some(Outcome::Red),Some(Outcome::Red)=>Some(Outcome::Blue),x=>x};}w
 }
 fn worker(addr:String,role:Role,ranked:bool,shared:Arc<Mutex<Exchange>>){let mut resume:Option<(u64,String)>=None;let filename=std::env::var_os("DUCHE_ICE_ACCOUNT_FILE").map(std::path::PathBuf::from);let mut account=filename.as_ref().and_then(|p|std::fs::read_to_string(p).ok()).map(|s|s.trim().to_owned()).filter(|s|!s.is_empty());loop{
  {let mut x=shared.lock().unwrap();x.status=if resume.is_some(){"RECONNECTING"}else{"CONNECTING"}.into();x.input=Input::default();}

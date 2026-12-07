@@ -1,7 +1,7 @@
 //! Versioned Ice Breakout wire protocol. Only input commands travel from client to authority.
 use serde::{Serialize,Deserialize};
 use crate::ice::{Input,Role,World};
-pub const VERSION:u16=2;
+pub const VERSION:u16=3;
 #[derive(Clone,Copy,Debug,Serialize,Deserialize)]pub struct Rating{pub points:i32,pub wins:u32,pub losses:u32,pub draws:u32}
 impl Default for Rating{fn default()->Self{Self{points:1000,wins:0,losses:0,draws:0}}}
 pub const MAX_REQUEST:usize=4096;
