@@ -15,6 +15,9 @@ for p in sorted((root/"ice-review").glob("*.png")):
   pixels=[p for box in regions for p in rgb.crop(box).getdata()]
   visible=sum(max(p)>75 for p in pixels)/len(pixels)
   print("ICE_WORLD_COVERAGE",p.stem,round(visible,4))
+  # Report luminance range in the upper middle scene, separate from UI brightness.
+  luma=sorted(rgb.crop((270,95,1010,305)).convert('L').getdata())
+  print('ICE_SCENE_LUMA_RANGE',p.stem,luma[len(luma)//10],luma[len(luma)*9//10])
   assert visible>=0.20,f"3D world missing or too dark: {p.name} ({visible:.2%})"
   h=hashlib.sha256(im.tobytes()).hexdigest()
   assert h not in seen, f"Duplicate image {p}"
@@ -27,6 +30,13 @@ for p in sorted((root/"ice-review").glob("*.png")):
  log=re.sub(r"\x1b\[[0-9;]*m","",Path(str(p)+".log").read_text(errors="replace")).lower()
  assert not any(x in log for x in ["panicked at","failed to load","path not found:","shader validation error"])
  assert not re.search(r"\berror\s+(bevy|wgpu|naga)",log)
+ if p.stem!="result":
+  m=re.search(r"ice_framing player=([-\d.]+),([-\d.]+) far_rim=([-\d.]+),([-\d.]+)",log)
+  assert m, f"missing framing telemetry {p.name}"
+  px,py,rx,ry=map(float,m.groups())
+  assert 0.12<px<0.88 and 0.14<py<0.83, f"player cropped {p.name}: {px,py}"
+  assert 0.05<rx<0.95 and 0.0<ry<0.42, f"far rim missing {p.name}: {rx,ry}"
+  print("ICE_FRAMING_OK",p.stem,px,py,rx,ry)
  print("ICE_REVIEW_OK",p.stem,state["tick"],state["result"])
 assert len(seen)>=3
 assert all((root/"ice-review"/f"{n}.png").is_file() for n in ["opening","contest","upgrade"])

@@ -25,7 +25,11 @@ fn fragment(in:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput {
   let c=reflections.centers[i];let axis=reflections.axes[i];
   let f=normalize(axis.xyz+vec3<f32>(0.000001,0.0,0.000001));
   let right=normalize(cross(f,vec3<f32>(0.0,1.0,0.0)));let up=normalize(cross(right,f));
-  let rel=origin-c.xyz;let o=vec3<f32>(dot(rel,right),dot(rel,up),dot(rel,f));let v=vec3<f32>(dot(ray,right),dot(ray,up),dot(ray,f));let s=axis.w;
+  let rel=origin-c.xyz;if dot(rel,rel)>784.0{continue;}let o=vec3<f32>(dot(rel,right),dot(rel,up),dot(rel,f));let v=vec3<f32>(dot(ray,right),dot(ray,up),dot(ray,f));let s=max(axis.w,0.1);
+  let shadow=exp(-pow(abs(o.x)/(1.22*s+0.01),4.0)-pow(abs(o.z)/(2.2*s+0.01),4.0));contact=max(contact,shadow*0.38);
+  // Broad phase: a bounding ellipsoid excludes rays far from any reflected car.
+  let broad=ellipsoid_hit(o-vec3<f32>(0.0,0.35*s,-0.30*s),v,vec3<f32>(2.1,2.1,4.1)*s);
+  if broad.x>9999.0 && length(o)>4.5*s{continue;}
   let body=ellipsoid_hit(o,v,vec3<f32>(1.15,0.45,2.27)*s);
   let roof=ellipsoid_hit(o-vec3<f32>(0.0,0.54*s,-0.10*s),v,vec3<f32>(0.83,0.48,1.28)*s);
   var best=body;var col=select(vec3<f32>(0.52,0.032,0.024),vec3<f32>(0.025,0.20,0.58),c.w<0.5);
@@ -43,8 +47,6 @@ fn fragment(in:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput {
    if reflections.boosts[i].x>0.5&&jet.x<best.x{best=jet;col=select(vec3<f32>(1.7,0.24,0.04),vec3<f32>(0.03,0.85,2.5),c.w<0.5);}
   }
   if best.x<nearest&&best.x<24.0{nearest=best.x;mirror_color=col;reflection_weight=best.y;}
-  let shadow=exp(-pow(abs(o.x)/(1.22*s+0.01),4.0)-pow(abs(o.z)/(2.2*s+0.01),4.0));
-  contact=max(contact,shadow*0.38);
  }
  var out:FragmentOutput;out.color=apply_pbr_lighting(p);
  let fresnel=0.08+0.90*pow(1.0-clamp(dot(p.N,p.V),0.0,1.0),3.0);
