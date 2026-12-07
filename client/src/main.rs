@@ -2,6 +2,7 @@ use bevy::{prelude::*, camera::Hdr, post_process::bloom::Bloom, render::view::wi
 use nemesis_core::{World as Sim, Input,Rank,catalog::Vehicle};
 mod garage;
 mod ice_client;
+mod ice_reflection;
 mod arsenal;
 mod spectacle;
 mod chassis_visual;

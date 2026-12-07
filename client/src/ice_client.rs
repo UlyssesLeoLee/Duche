@@ -2,10 +2,13 @@
 // The simulation is authoritative locally; rendering never writes positions.
 use bevy::{prelude::*,asset::RenderAssetUsages,mesh::Indices,render::{render_resource::{PrimitiveTopology,Extent3d,TextureDimension,TextureFormat,TextureViewDescriptor,TextureViewDimension},view::window::screenshot::{Screenshot,save_to_disk}},camera::Hdr,light::{EnvironmentMapLight,Skybox},post_process::bloom::Bloom,ui::{Pressed,GlobalZIndex},ui_widgets::Button,picking::{Pickable,hover::Hovered},window::PrimaryWindow};
 use nemesis_core::ice::{self,World as Sim,Input as Drive,Role,V,Upgrade,R,H,SAFE,LIMIT,Result as Outcome};
-use crate::{Art,make_art,car,part,shape,block,mat,glow,comic::{self,Skin},ink::InkMaterial};
+use crate::ice_reflection::{IceMaterial,IceExtension,ReflectionData};
+use crate::{make_art,car,part,shape,block,mat,glow,comic::{self,Skin},ink::InkMaterial};
 #[derive(Resource)]struct Match{sim:Sim,role:Role,capture:bool,review:bool,bot:bool,input:Drive,latched:[bool;4],choice:Option<usize>,frames:u32,captures:u8}
 #[derive(Component)]struct Racer(usize);
 #[derive(Component)]struct IceCamera;
+#[derive(Resource)]struct Mirror(Handle<IceMaterial>);
+#[derive(Component)]struct Exhaust(usize,f32);
 #[derive(Component)]struct Plate(usize);
 #[derive(Component)]struct PlateFill(usize);
 #[derive(Component)]struct PlateLabel(usize);
@@ -27,7 +30,7 @@ pub fn run(){
  let assets=std::env::var("DUCHE_ASSETS").unwrap_or_else(|_|std::fs::canonicalize("assets").unwrap_or_else(|_|std::env::current_exe().unwrap_or_default().parent().unwrap_or(std::path::Path::new(".")).join("assets")).to_string_lossy().into_owned());
  App::new().insert_resource(ClearColor(Color::srgb(0.025,0.045,0.10))).insert_resource(Time::<Fixed>::from_hz(60.)).insert_resource(Match{sim:state.map(|path|serde_json::from_slice::<Sim>(&std::fs::read(path).expect("ice replay file")).expect("ice replay state")).unwrap_or_else(||Sim::new(seed,role)),role,capture,review,bot:capture,input:Drive::default(),latched:[false;4],choice:None,frames:0,captures:0})
  .add_plugins(DefaultPlugins.set(bevy::asset::AssetPlugin{file_path:assets,..default()}).set(WindowPlugin{primary_window:Some(Window{title:"DUCHE / ICE BREAKOUT 5V5".into(),resolution:(1280,720).into(),..default()}),..default()}))
- .add_plugins(MaterialPlugin::<InkMaterial>::default()).add_systems(Startup,(scene,ui)).add_systems(PreUpdate,(crate::ui_scale,read_input).chain()).add_systems(FixedUpdate,step).add_systems(Update,(comic::apply,visuals,camera_follow,plates,hud,capture_frame).chain()).run();
+ .add_plugins((MaterialPlugin::<InkMaterial>::default(),MaterialPlugin::<IceMaterial>::default())).add_systems(Startup,(scene,ui)).add_systems(PreUpdate,(crate::ui_scale,read_input).chain()).add_systems(FixedUpdate,step).add_systems(Update,(comic::apply,visuals,mirror_update,exhaust_update,camera_follow,plates,hud,capture_frame).chain()).run();
 }
 fn ground_mesh()->Mesh{
  let mut p=vec![];let mut n=vec![];let mut uv=vec![];let mut ix=vec![];let seg=160usize;let rings=44usize;
@@ -53,7 +56,7 @@ fn environment(images:&mut Assets<Image>)->EnvironmentMapLight{
  image.texture_view_descriptor=Some(TextureViewDescriptor{dimension:Some(TextureViewDimension::Cube),..default()});
  let spec=images.add(image);
  let mut env=EnvironmentMapLight::hemispherical_gradient(images,Color::srgb(0.26,0.42,0.67),Color::srgb(0.48,0.66,0.86),Color::srgb(0.09,0.14,0.26));
- env.specular_map=spec;env.intensity=1500.;env
+ env.specular_map=spec;env.intensity=550.;env
 }
 fn ice_texture(images:&mut Assets<Image>)->Handle<Image>{
  let n=512u32;let mut bytes=Vec::with_capacity((n*n*4)as usize);
@@ -64,31 +67,44 @@ fn ice_texture(images:&mut Assets<Image>)->Handle<Image>{
  }}
  images.add(Image::new(Extent3d{width:n,height:n,depth_or_array_layers:1},TextureDimension::D2,bytes,TextureFormat::Rgba8UnormSrgb,RenderAssetUsages::default()))
 }
-fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<StandardMaterial>>,mut inks:ResMut<Assets<InkMaterial>>,mut images:ResMut<Assets<Image>>,g:Res<Match>){
- let a=make_art(&mut meshes,&mut ms,&mut inks);
- let env=environment(&mut images);let sky=Skybox{image:Some(env.specular_map.clone()),brightness:1200.,..default()};
- cmd.spawn((IceCamera,Camera3d::default(),Projection::from(PerspectiveProjection{fov:0.86,..default()}),Hdr,Bloom::default(),env,sky,Transform::from_xyz(0.,43.,46.).looking_at(Vec3::new(0.,9.,-3.),Vec3::Y)));
- cmd.spawn((DirectionalLight{illuminance:19000.,shadow_maps_enabled:true,color:Color::srgb(0.72,0.85,1.),..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.9,-0.6,0.))));
- cmd.spawn((PointLight{intensity:220000.,range:70.,color:Color::srgb(0.15,0.45,1.),..default()},Transform::from_xyz(0.,18.,0.)));
- let ice=ms.add(StandardMaterial{base_color:Color::srgb(0.64,0.87,1.),base_color_texture:Some(ice_texture(&mut images)),metallic:0.12,perceptual_roughness:0.075,reflectance:0.75,..default()});
- cmd.spawn((Mesh3d(meshes.add(ground_mesh())),MeshMaterial3d(ice),Transform::IDENTITY));
- let light=glow(&mut ms,0.18,0.85,2.0);let stripe=mat(&mut ms,Color::srgb(0.20,0.49,0.73));let dark=mat(&mut ms,Color::srgb(0.055,0.12,0.22));let snow=mat(&mut ms,Color::srgb(0.55,0.76,0.9));let red=a.paint[3].clone();
+fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<StandardMaterial>>,mut inks:ResMut<Assets<InkMaterial>>,mut images:ResMut<Assets<Image>>,mut mirrors:ResMut<Assets<IceMaterial>>,g:Res<Match>){
+ let mut a=make_art(&mut meshes,&mut ms,&mut inks);
+ // Ice racers use deeper saturated team paint and stronger cel transitions.
+ let azure=mat(&mut ms,Color::srgb(0.025,0.25,0.74));let scarlet=mat(&mut ms,Color::srgb(0.76,0.035,0.055));
+ for h in [&azure,&scarlet]{let mut base=ms.get(h).unwrap().clone();base.metallic=0.28;base.perceptual_roughness=0.24;a.toons.insert(h.id(),inks.add(InkMaterial{base,extension:crate::ink::InkExtension{steps:4}}));}
+ let env=environment(&mut images);let sky=Skybox{image:Some(env.specular_map.clone()),brightness:680.,..default()};
+ cmd.spawn((IceCamera,Camera3d::default(),Projection::from(PerspectiveProjection{fov:0.95,..default()}),Hdr,Bloom::default(),env,sky,Transform::from_xyz(0.,28.,32.).looking_at(Vec3::new(0.,4.,-5.),Vec3::Y)));
+ cmd.spawn((DirectionalLight{illuminance:8500.,shadow_maps_enabled:false,color:Color::srgb(0.72,0.85,1.),..default()},Transform::from_rotation(Quat::from_euler(EulerRot::XYZ,-0.9,-0.6,0.))));
+ cmd.spawn((PointLight{intensity:85000.,range:70.,color:Color::srgb(0.15,0.45,1.),..default()},Transform::from_xyz(0.,18.,0.)));
+ let ice=mirrors.add(IceMaterial{base:StandardMaterial{base_color:Color::srgb(0.52,0.72,0.91),base_color_texture:Some(ice_texture(&mut images)),metallic:0.26,perceptual_roughness:0.065,reflectance:0.85,..default()},extension:IceExtension::default()});
+ cmd.insert_resource(Mirror(ice.clone()));cmd.spawn((Mesh3d(meshes.add(ground_mesh())),MeshMaterial3d(ice),Transform::IDENTITY));
+ let light=glow(&mut ms,0.18,0.85,2.0);let stripe=mat(&mut ms,Color::srgb(0.20,0.49,0.73));let dark=mat(&mut ms,Color::srgb(0.055,0.12,0.22));let snow=mat(&mut ms,Color::srgb(0.55,0.76,0.9));let red=scarlet;let deck=mat(&mut ms,Color::srgb(0.10,0.17,0.27));let rail=mat(&mut ms,Color::srgb(0.26,0.36,0.48));let banner_blue=mat(&mut ms,Color::srgb(0.07,0.19,0.47));let banner_red=mat(&mut ms,Color::srgb(0.45,0.06,0.12));
+ let mountain=meshes.add(Cone::new(0.5,1.));
  // Segmented markings conform to the same analytic surface; the entire rim is open.
  for j in 0..120{let ang=j as f32*std::f32::consts::TAU/120.;let u=V::new(ang.cos(),ang.sin());let tang=Vec3::new(-u.z,0.,u.x);
- for rad in [13.,23.,R-1.5,R+0.2,SAFE]{let v=u*rad;let e=block(&mut cmd,&a,point(v,0.045),Vec3::new(0.12,0.045,rad*0.052),if rad>=R{a.gold.clone()}else{stripe.clone()});cmd.entity(e).insert(Transform::from_translation(point(v,0.045)).with_rotation(Quat::from_rotation_arc(Vec3::Z,tang)).with_scale(Vec3::new(0.12,0.045,rad*0.052)));}
+ for rad in [23.,R+0.2,SAFE]{let v=u*rad;let e=block(&mut cmd,&a,point(v,0.045),Vec3::new(0.12,0.045,rad*0.052),if rad>=R{a.gold.clone()}else{stripe.clone()});cmd.entity(e).insert(Transform::from_translation(point(v,0.045)).with_rotation(Quat::from_rotation_arc(Vec3::Z,tang)).with_scale(Vec3::new(0.12,0.045,rad*0.052)));}
  if j%3==0{let v=u*(LIMIT+0.8);let e=block(&mut cmd,&a,point(v,0.8),Vec3::new(0.65,1.6,2.1),dark.clone());cmd.entity(e).insert(Transform::from_translation(point(v,0.8)).with_rotation(Quat::from_rotation_arc(Vec3::Z,tang)).with_scale(Vec3::new(0.65,1.6,2.1)));if j%12==0{block(&mut cmd,&a,point(v,4.2),Vec3::new(0.28,6.5,0.28),dark.clone());block(&mut cmd,&a,point(v,7.4),Vec3::new(2.7,0.65,0.55),a.white.clone());}}
- if j%10==0{let v=u*(LIMIT+13.);shape(&mut cmd,&a,meshes.add(Cone::new(0.5,1.)),point(v,-4.),Vec3::new(21.,20.+(j%7)as f32*2.8,19.),snow.clone());}
- if j%12==0{let v=u*(LIMIT-0.8);cmd.spawn((PointLight{intensity:78000.,range:35.,color:Color::srgb(0.42,0.72,1.),..default()},Transform::from_translation(point(v,5.5))));}
+ if j%10==0{let v=u*(LIMIT+23.);shape(&mut cmd,&a,mountain.clone(),point(v,1.),Vec3::new(27.,25.+(j%7)as f32*3.1,24.),deck.clone());shape(&mut cmd,&a,mountain.clone(),point(v,10.+(j%7)as f32*1.5),Vec3::new(14.,14.+(j%7)as f32*1.6,14.),snow.clone());}
+ if j%12==0{let v=u*(LIMIT-0.8);cmd.spawn((PointLight{intensity:42000.,range:29.,color:Color::srgb(0.42,0.72,1.),..default()},Transform::from_translation(point(v,5.5))));}
  }
- for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{a.blue.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));if i==0{let marker=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.12,0.).with_scale(Vec3::new(1.55,0.10,2.15)))).id();cmd.entity(root).add_child(marker);}// Racing bodywork and visible team accents, shared real meshes.
+ // Continuous spectator deck outside the playable safety boundary; no obstruction on the rim.
+ for j in 0..80{let angle=j as f32*std::f32::consts::TAU/80.;let u=V::new(angle.cos(),angle.sin());let tangent=Vec3::new(-u.z,0.,u.x);let rot=Quat::from_rotation_arc(Vec3::Z,tangent);
+ for k in 0..3{let v=u*(LIMIT+1.6+k as f32*1.3);let e=block(&mut cmd,&a,point(v,0.35+k as f32*0.55),Vec3::new(1.4,0.72,3.7),if k%2==0{deck.clone()}else{rail.clone()});cmd.entity(e).insert(Transform::from_translation(point(v,0.35+k as f32*0.55)).with_rotation(rot).with_scale(Vec3::new(1.4,0.72,3.7)));}
+ if j%4==0{let v=u*(LIMIT+4.8);let e=block(&mut cmd,&a,point(v,3.5),Vec3::new(0.12,3.1,2.5),if j%8==0{banner_blue.clone()}else{banner_red.clone()});cmd.entity(e).insert(Transform::from_translation(point(v,3.5)).with_rotation(rot).with_scale(Vec3::new(0.12,3.1,2.5)));}
+ if j%8==0{for k in 0..3{let v=u*(R-2.8+k as f32*0.7);let n=ice::gradient(v);let up=Vec3::new(-n.x,1.,-n.z).normalize();for sign in [-1.,1.]{let f=Vec3::new(u.x,n.dot(u),u.z).normalize();let dir=(f+tangent*sign*0.65).normalize();let q=point(v,0.12)+tangent*sign*0.32;let e=block(&mut cmd,&a,q,Vec3::new(0.16,0.045,0.95),a.gold.clone());cmd.entity(e).insert(Transform::from_translation(q).looking_to(dir,up).with_scale(Vec3::new(0.16,0.045,0.95)));}}}
+ }
+ for (i,c) in g.sim.cars.iter().enumerate(){let root=car(&mut cmd,&a,point(c.p,0.),if c.team==0{azure.clone()}else{red.clone()},false,(c.role as u8)%5);cmd.entity(root).insert(Racer(i));if i==0{let marker=cmd.spawn((Mesh3d(a.ring.clone()),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.12,0.).with_scale(Vec3::new(1.55,0.10,2.15)))).id();cmd.entity(root).add_child(marker);}// Racing bodywork and visible team accents, shared real meshes.
  for side in [-1.,1.]{part(&mut cmd,&a,root,Vec3::new(side*1.04,0.79,-1.34),Vec3::new(0.33,0.32,1.05),if i==0{a.gold.clone()}else{a.ink.clone()},true);part(&mut cmd,&a,root,Vec3::new(side*0.75,1.37,1.58),Vec3::new(0.12,0.46,0.14),a.ink.clone(),true);}
- part(&mut cmd,&a,root,Vec3::new(0.,1.61,1.68),Vec3::new(2.15,0.12,0.51),if c.team==0{a.blue.clone()}else{red.clone()},true);
+ part(&mut cmd,&a,root,Vec3::new(0.,1.61,1.68),Vec3::new(2.15,0.12,0.51),if c.team==0{azure.clone()}else{red.clone()},true);
  part(&mut cmd,&a,root,Vec3::new(0.,0.94,-1.47),Vec3::new(0.31,0.09,1.12),a.white.clone(),false);
  for x in [-0.7,0.7]{part(&mut cmd,&a,root,Vec3::new(x,0.76,2.1),Vec3::new(0.35,0.36,0.65),a.ink.clone(),true);part(&mut cmd,&a,root,Vec3::new(x,0.76,2.45),Vec3::new(0.26,0.23,0.10),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
  let e=cmd.spawn((Shield(i),Mesh3d(a.ring.clone()),MeshMaterial3d(light.clone()),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
- let e=cmd.spawn((Trail(i),Mesh3d(a.cube.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
+ for side in [-0.65,0.65]{let e=cmd.spawn((Exhaust(i,side),Mesh3d(mountain.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);}
+
+ for side in [-1.,1.]{for z in [-1.28,1.28]{crate::sculpt(&mut cmd,&a,root,a.chassis.clone(),Vec3::new(side*1.05,0.83,z),Vec3::new(0.42,0.38,1.06),if i==0{a.gold.clone()}else{rail.clone()},Quat::IDENTITY,true);}part(&mut cmd,&a,root,Vec3::new(side*1.16,0.72,0.),Vec3::new(0.18,0.18,2.2),if c.team==0{a.plasma.clone()}else{a.ember.clone()},false);}
+ for k in 0..5{part(&mut cmd,&a,root,Vec3::new(-0.50+k as f32*0.25,1.0,-1.22),Vec3::new(0.12,0.06,0.52),a.ink.clone(),false);}
  }
- for(i,o)in g.sim.orbs.iter().enumerate(){let e=shape(&mut cmd,&a,a.cube.clone(),point(o.p,0.9),Vec3::splat(0.85),a.plasma.clone());cmd.entity(e).insert(Orb(i));}
+ for(i,o)in g.sim.orbs.iter().enumerate(){let crystal=meshes.add(Sphere::new(0.65).mesh().ico(0).unwrap());let e=shape(&mut cmd,&a,crystal,point(o.p,0.9),Vec3::new(1.,1.6,1.),a.plasma.clone());cmd.entity(e).insert(Orb(i));}
  cmd.insert_resource(a);
 }
 fn label(cmd:&mut Commands,parent:Entity,key:Hud,size:f32,x:f32,y:f32){let e=comic::text(cmd,parent,"",size,Color::WHITE,comic::at(x,y));cmd.entity(e).insert(key);}
@@ -108,7 +124,7 @@ fn ui(mut cmd:Commands,assets:Res<AssetServer>){
  let base=cmd.spawn((ImageNode::new(assets.load("hud/joystick.png")),Node{position_type:PositionType::Absolute,left:Val::Px(20.),bottom:Val::Px(22.),width:Val::Px(176.),height:Val::Px(176.),..default()},Pickable::IGNORE)).id();
  let thumb=cmd.spawn((StickThumb,ImageNode::new(assets.load("hud/thumb.png")),comic::rect(54.,54.,68.,68.),Pickable::IGNORE)).id();cmd.entity(base).add_child(thumb);
  for(a,title,img,right,bottom,size,idx)in [(ButtonAction::Ram,"RAM","ice/ram.png",22.,40.,132.,1),(ButtonAction::Boost,"BOOST","ice/boost.png",166.,42.,88.,0),(ButtonAction::Shield,"SHIELD","ice/shield.png",116.,145.,88.,2),(ButtonAction::Tow,"TOW","ice/tow.png",20.,188.,90.,3)]{action(&mut cmd,&assets,a,title,img,Node{position_type:PositionType::Absolute,right:Val::Px(right),bottom:Val::Px(bottom),width:Val::Px(size),height:Val::Px(size),..default()},Some(idx));}
- for i in 0..10{let e=cmd.spawn((Plate(i),Node{position_type:PositionType::Absolute,width:Val::Px(76.),height:Val::Px(8.),border:UiRect::all(Val::Px(1.5)),..default()},BackgroundColor(Color::srgb(0.035,0.07,0.12)),BorderColor::all(Color::srgb(0.02,0.04,0.07)),Pickable::IGNORE,GlobalZIndex(2))).id();let fill=cmd.spawn((PlateFill(i),Node{position_type:PositionType::Absolute,width:Val::Px(73.),height:Val::Px(5.),..default()},BackgroundColor(if i<5{Color::srgb(0.18,0.86,1.)}else{Color::srgb(1.,0.30,0.22)}),Pickable::IGNORE)).id();cmd.entity(e).add_child(fill);let t=comic::text(&mut cmd,e,"",10.,Color::WHITE,Node{position_type:PositionType::Absolute,top:Val::Px(-16.),..default()});cmd.entity(t).insert(PlateLabel(i));}
+ for i in 0..10{let e=cmd.spawn((Plate(i),Node{position_type:PositionType::Absolute,width:Val::Px(48.),height:Val::Px(8.),border:UiRect::all(Val::Px(1.5)),..default()},BackgroundColor(Color::srgb(0.035,0.07,0.12)),BorderColor::all(Color::srgb(0.02,0.04,0.07)),Pickable::IGNORE,GlobalZIndex(2))).id();let fill=cmd.spawn((PlateFill(i),Node{position_type:PositionType::Absolute,width:Val::Px(45.),height:Val::Px(5.),..default()},BackgroundColor(if i<5{Color::srgb(0.18,0.86,1.)}else{Color::srgb(1.,0.30,0.22)}),Pickable::IGNORE)).id();cmd.entity(e).add_child(fill);let t=comic::text(&mut cmd,e,"",10.,Color::WHITE,Node{position_type:PositionType::Absolute,top:Val::Px(-16.),..default()});cmd.entity(t).insert(PlateLabel(i));}
  for i in 0..3{let e=cmd.spawn((Choice(i),ButtonAction::Choice(i),Button,Hovered::default(),Skin::Gold,Visibility::Hidden,GlobalZIndex(10),Node{position_type:PositionType::Absolute,left:Val::Percent(25.+i as f32*16.2),bottom:Val::Px(112.),width:Val::Percent(15.6),height:Val::Px(83.),..default()})).id();let icon=cmd.spawn((ChoiceIcon(i),comic::icon(&assets,0),comic::rect(7.,13.,54.,54.),Pickable::IGNORE)).id();cmd.entity(e).add_child(icon);let t=comic::text(&mut cmd,e,"",12.,Color::WHITE,Node{position_type:PositionType::Absolute,left:Val::Px(66.),right:Val::Px(6.),top:Val::Px(11.),..default()});cmd.entity(t).insert(ChoiceText(i));}
  let result=comic::frame(&mut cmd,Node{position_type:PositionType::Absolute,left:Val::Percent(30.),top:Val::Percent(31.),width:Val::Percent(40.),height:Val::Px(200.),..default()},Skin::Gold);cmd.entity(result).insert((Visibility::Hidden,GlobalZIndex(20),EndPanel));label(&mut cmd,result,Hud::Result,30.,20.,18.);
  let b=cmd.spawn((ButtonAction::Restart,Button,Hovered::default(),Skin::Cyan,Node{position_type:PositionType::Absolute,left:Val::Percent(20.),bottom:Val::Px(12.),width:Val::Percent(60.),height:Val::Px(42.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()})).id();cmd.entity(result).add_child(b);comic::text(&mut cmd,b,"REMATCH / F5",17.,Color::WHITE,Node::default());
@@ -129,8 +145,20 @@ fn visuals(g:Res<Match>,mut cars:Query<(&Racer,&mut Transform),(Without<Orb>,Wit
  for(i,mut v,mut tr)in &mut shields{*v=if g.sim.cars[i.0].shield>0{Visibility::Inherited}else{Visibility::Hidden};*tr=Transform::from_xyz(0.,0.6,0.).with_scale(Vec3::new(1.6,0.2,2.2));}
  for(i,mut v,mut tr)in &mut trails{let c=&g.sim.cars[i.0];*v=if c.cd[0]>310&&c.v.len()>4.{Visibility::Inherited}else{Visibility::Hidden};*tr=Transform::from_xyz(0.,0.62,3.2).with_scale(Vec3::new(0.75,0.16,1.7));}
 }
-fn camera_follow(g:Res<Match>,mut q:Query<&mut Transform,With<IceCamera>>){let p=g.sim.cars[0].p;let y=ice::height(p);let center=Vec3::new(p.x*0.42,9.+y*0.16,p.z*0.42-3.);let desired=Vec3::new(p.x*0.48,43.+y*0.22,46.+p.z*0.42);for mut tr in &mut q{let pos=if g.review{desired}else{tr.translation.lerp(desired,0.07)};*tr=Transform::from_translation(pos).looking_at(center,Vec3::Y);}}
-fn plates(g:Res<Match>,cam:Query<(&Camera,&GlobalTransform),With<IceCamera>>,scale:Res<bevy::ui::UiScale>,mut roots:Query<(&Plate,&mut Node,&mut Visibility),Without<PlateFill>>,mut fills:Query<(&PlateFill,&mut Node),Without<Plate>>,mut labels:Query<(&PlateLabel,&mut Text)>){let Ok((camera,transform))=cam.single()else{return;};for(i,mut node,mut visible)in &mut roots{let c=&g.sim.cars[i.0];if let Ok(p)=camera.world_to_viewport(transform,point(c.p,3.4)){node.left=Val::Px(p.x/scale.0-38.);node.top=Val::Px(p.y/scale.0-6.);*visible=if g.sim.result.is_none(){Visibility::Visible}else{Visibility::Hidden};}else{*visible=Visibility::Hidden;}}for(i,mut n)in &mut fills{n.width=Val::Px(73.*g.sim.cars[i.0].hp/100.);}for(i,mut t)in &mut labels{let c=&g.sim.cars[i.0];**t=format!("{} {}",if i.0==0{"YOU"}else if c.outside{"OUT"}else if c.team==0{"B"}else{"R"},c.role.name());}}
+fn mirror_update(g:Res<Match>,mirror:Res<Mirror>,mut mats:ResMut<Assets<IceMaterial>>,mut last:Local<Option<(u64,u32)>>){
+ let stamp=(g.sim.seed,g.sim.tick);if *last==Some(stamp){return;}*last=Some(stamp);if let Some(m)=mats.get_mut(&mirror.0){let mut data=ReflectionData::default();for(i,c)in g.sim.cars.iter().enumerate(){let s=if i==0{1.22}else{1.08};let grad=ice::gradient(c.p);let up=Vec3::new(-grad.x,1.,-grad.z).normalize();let f=Vec3::new(c.heading.x,grad.dot(c.heading),c.heading.z).normalize_or_zero();let pos=point(c.p,0.08)+up*(0.70*s);data.centers[i]=pos.extend(c.team as f32);data.axes[i]=f.extend(s);data.boosts[i]=Vec4::new(if c.cd[0]>310&&c.v.len()>4.{1.}else{0.},0.,0.,0.);}m.extension.reflection=data;}
+}
+fn exhaust_update(g:Res<Match>,mut q:Query<(&Exhaust,&mut Transform,&mut Visibility)>){for(e,mut t,mut v)in &mut q{let c=&g.sim.cars[e.0];let active=c.cd[0]>310&&c.v.len()>4.;*v=if active{Visibility::Inherited}else{Visibility::Hidden};let len=1.6+0.5*(g.sim.tick as f32*0.31+e.1).sin();*t=Transform::from_xyz(e.1,0.75,2.45+len*0.45).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)).with_scale(Vec3::new(0.32,len,0.32));}}
+fn camera_follow(g:Res<Match>,time:Res<Time>,mut q:Query<&mut Transform,With<IceCamera>>){let c=&g.sim.cars[0];let p=c.p;let y=ice::height(p);let center=Vec3::new(p.x*0.9,y+2.8,p.z-5.0);let cam=V::new(p.x*0.82,p.z+24.);let desired=Vec3::new(cam.x,(y+20.).max(ice::height(cam)+7.),cam.z);let blend=1.-(-time.delta_secs()*7.).exp();for mut tr in &mut q{let target=Transform::from_translation(desired).looking_at(center,Vec3::Y);if g.review{*tr=target;}else{tr.translation=tr.translation.lerp(target.translation,blend);tr.rotation=tr.rotation.slerp(target.rotation,blend);}}}
+fn plates(g:Res<Match>,cam:Query<(&Camera,&GlobalTransform),With<IceCamera>>,scale:Res<bevy::ui::UiScale>,windows:Query<&Window,With<PrimaryWindow>>,mut roots:Query<(&Plate,&mut Node,&mut Visibility),Without<PlateFill>>,mut fills:Query<(&PlateFill,&mut Node),Without<Plate>>,mut labels:Query<(&PlateLabel,&mut Text)>){
+ let Ok((camera,transform))=cam.single()else{return;};let Ok(window)=windows.single()else{return;};let width=window.width()/scale.0;let height=window.height()/scale.0;
+ let mut slots=[None;10];let mut used:Vec<Vec2>=Vec::new();let mut order:Vec<usize>=(0..10).collect();order.sort_by(|&a,&b|{let distance=|i:usize|if i==0{-1000.}else{(g.sim.cars[i].p-g.sim.cars[0].p).len()};distance(a).total_cmp(&distance(b))});
+ for i in order{let c=&g.sim.cars[i];if g.sim.result.is_some(){continue;}if let Ok(p)=camera.world_to_viewport(transform,point(c.p,2.8)){let p=p/scale.0;if p.x<25.||p.x>width-25.||p.y<98.||p.y>height-110.{continue;}if (p.x<250.&&p.y<294.)||(p.x>width-220.&&p.y<252.)||(p.x<210.&&p.y>height-200.)||(p.x>width-260.&&p.y>height-285.){continue;}
+ let mut candidates=[p,p+Vec2::new(0.,-22.),p+Vec2::new(0.,22.),p+Vec2::new(-37.,-17.),p+Vec2::new(37.,-17.)].into_iter();let choice=candidates.find(|q|q.y>97.&&q.y<height-110.&&q.x>25.&&q.x<width-25.&&used.iter().all(|r|(q.x-r.x).abs()>48.||(q.y-r.y).abs()>21.));if let Some(q)=choice{slots[i]=Some(q);used.push(q);}}}
+ for(i,mut n,mut v)in &mut roots{if let Some(p)=slots[i.0]{n.left=Val::Px(p.x-24.);n.top=Val::Px(p.y-4.);*v=Visibility::Visible;}else{*v=Visibility::Hidden;}}
+ for(i,mut n)in &mut fills{n.width=Val::Px(45.*g.sim.cars[i.0].hp/100.);}
+ for(i,mut t)in &mut labels{let c=&g.sim.cars[i.0];**t=if i.0==0{"YOU".into()}else{format!("{}{}{}",if c.team==0{"B"}else{"R"},i.0%5+1,if c.outside{" OUT"}else{""})};}
+}
 fn hud(g:Res<Match>,assets:Res<AssetServer>,mut labels:Query<(&Hud,&mut Text),(Without<RowLabel>,Without<ChoiceText>)>,mut rows:Query<(&RowLabel,&mut Text),(Without<Hud>,Without<ChoiceText>)>,mut choices:Query<(&Choice,&mut Visibility,&mut Skin),Without<EndPanel>>,mut texts:Query<(&ChoiceText,&mut Text),(Without<Hud>,Without<RowLabel>)>,mut icons:Query<(&ChoiceIcon,&mut ImageNode)>,mut dots:Query<(&Dot,&mut Node),Without<StatusFill>>,mut bars:Query<(&StatusFill,&mut Node),Without<Dot>>,mut end:Query<&mut Visibility,(With<EndPanel>,Without<Choice>)>){
  let s=&g.sim;let c=&s.cars[0];let n=s.counts();let names=["BOOST","RAM","SHIELD","TOW"];
  for(l,mut t)in &mut labels{**t=match l{Hud::Score=>format!("BLUE {}/5    {:02}:{:02}    RED {}/5",n[0],s.tick/3600,s.tick/60%60,n[1]),Hud::Role=>format!("{}  | CAR LV {}  SKILL LV {}",c.role.name(),c.car_level(),c.skill_level()),Hud::Status=>format!("HP {:03.0}  SPEED {:03.0} km/h  NITRO {:03.0}/{:.0}\n{}  | ASSISTS {}  | RETURNS {}",c.hp,ice::surface_speed(c.p,c.v)*3.6,c.energy,c.capacity(),if c.outside{"OUT / RESCUE AVAILABLE"}else{"IN PIT"},c.assists,c.returns),Hud::Skill(i)=>if c.cd[*i]>0{format!("{} {:.1}s",names[*i],c.cd[*i]as f32/60.)}else{names[*i].into()},Hud::Result=>format!("{}\nBLUE {} / RED {}\nTEAM RESCUES {}",match s.result{Some(Outcome::Blue)=>"BLUE TEAM WINS",Some(Outcome::Red)=>"RED TEAM WINS",Some(Outcome::Draw)=>"SIMULTANEOUS DRAW",None=>""},n[0],n[1],s.rescues)};}
