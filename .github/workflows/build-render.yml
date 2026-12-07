@@ -32,6 +32,8 @@ jobs:
           vulkaninfo --summary > screenshots/vulkan.log 2>&1 || cat screenshots/vulkan.log
       - name: Test authoritative rules
         run: cargo test -p nemesis-core
+      - name: Test ten real TCP clients, room isolation and reconnect
+        run: cargo test -p nemesis-server --test ice_network
       - name: Compile Bevy client and server
         run: |
           set -o pipefail
