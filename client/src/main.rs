@@ -3,6 +3,7 @@ use nemesis_core::{World as Sim, Input,Rank,catalog::Vehicle};
 mod garage;
 mod ice_client;
 mod ice_reflection;
+mod ice_cars;
 mod arsenal;
 mod spectacle;
 mod chassis_visual;
