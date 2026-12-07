@@ -30,6 +30,7 @@ for p in sorted((root/"ice-review").glob("*.png")):
  log=re.sub(r"\x1b\[[0-9;]*m","",Path(str(p)+".log").read_text(errors="replace")).lower()
  assert not any(x in log for x in ["panicked at","failed to load","path not found:","shader validation error"])
  assert not re.search(r"\berror\s+(bevy|wgpu|naga)",log)
+ assert ("ice_rack mode=expanded height=226" if p.stem=="deck-expanded" else "ice_rack mode=compact height=116") in log, f"rack mode mismatch {p.name}"
  if p.stem!="result":
   m=re.search(r"ice_framing player=([-\d.]+),([-\d.]+) far_rim=([-\d.]+),([-\d.]+)",log)
   assert m, f"missing framing telemetry {p.name}"
@@ -40,4 +41,7 @@ for p in sorted((root/"ice-review").glob("*.png")):
  print("ICE_REVIEW_OK",p.stem,state["tick"],state["result"])
 assert len(seen)>=3
 assert all((root/"ice-review"/f"{n}.png").is_file() for n in ["opening","contest","upgrade"])
+assert (root/"ice-review/deck-expanded.png").is_file()
+with Image.open(root/"ice-review/contest.png") as compact, Image.open(root/"ice-review/deck-expanded.png") as expanded:
+ assert ImageChops.difference(compact.convert("RGB").crop((370,482,910,595)),expanded.convert("RGB").crop((370,482,910,595))).getbbox(), "expanded rack did not change actual pixels"
 print("ICE_CAPTURE_OK",len(seen))
