@@ -1,0 +1,29 @@
+//! Blocking TCP lives on a worker, never in the Bevy render/fixed-update thread.
+use std::{io::{self,BufReader},net::{TcpStream,ToSocketAddrs},sync::{Arc,Mutex},time::Duration};
+use bevy::prelude::Resource;
+use nemesis_core::{ice::{Input,Role,World,Result as Outcome},ice_net::{Request,Reply,VERSION,MAX_REPLY,read_frame,write_frame}};
+#[derive(Default)]struct Exchange{input:Input,snapshot:Option<World>,status:String,room:Option<u64>,humans:usize,started:bool}
+#[derive(Resource)]pub struct Network{shared:Arc<Mutex<Exchange>>}
+impl Network{
+ pub fn launch(addr:String,role:Role)->Self{let shared=Arc::new(Mutex::new(Exchange::default()));let copy=shared.clone();std::thread::spawn(move||worker(addr,role,copy));Self{shared}}
+ pub fn exchange(&self,input:Input)->Option<World>{let mut x=self.shared.lock().unwrap();let p=&mut x.input;p.drive=input.drive;p.boost|=input.boost;p.ram|=input.ram;p.shield|=input.shield;p.tow|=input.tow;p.tow_enemy|=input.tow_enemy;p.repair|=input.repair;p.nitro|=input.nitro;if input.choice.is_some(){p.choice=input.choice;}x.snapshot.take()}
+ pub fn status(&self)->String{let x=self.shared.lock().unwrap();format!("{} | ROOM {} | {}/10",x.status,x.room.map(|n|n.to_string()).unwrap_or_else(||"-".into()),x.humans)}
+}
+fn local_view(mut w:World,slot:usize)->World{
+ // Keep local HUD/render assumption (self=0, friendly team=0) without modifying authority.
+ let team=slot/5;let mut order=vec![slot];order.extend((team*5..team*5+5).filter(|&i|i!=slot));order.extend((1-team)*5..(1-team)*5+5);
+ let mut inverse=[0;10];for (i,&j)in order.iter().enumerate(){inverse[j]=i;}
+ w.cars=order.into_iter().map(|i|{let mut c=w.cars[i].clone();c.team=if c.team==team{0}else{1};c.ally_touch=c.ally_touch.map(|(j,t)|(inverse[j],t));c.enemy_touch=c.enemy_touch.map(|(j,t)|(inverse[j],t));c}).collect();if team==1{w.result=match w.result{Some(Outcome::Blue)=>Some(Outcome::Red),Some(Outcome::Red)=>Some(Outcome::Blue),x=>x};}w
+}
+fn worker(addr:String,role:Role,shared:Arc<Mutex<Exchange>>){let mut resume:Option<(u64,String)>=None;loop{
+ {let mut x=shared.lock().unwrap();x.status=if resume.is_some(){"RECONNECTING"}else{"CONNECTING"}.into();x.input=Input::default();}
+ let result=(||->io::Result<()>{let address=addr.to_socket_addrs()?.next().ok_or_else(||io::Error::other("invalid address"))?;let mut w=TcpStream::connect_timeout(&address,Duration::from_secs(3))?;w.set_read_timeout(Some(Duration::from_secs(5)))?;w.set_write_timeout(Some(Duration::from_secs(5)))?;w.set_nodelay(true)?;let mut r=BufReader::new(w.try_clone()?);
+ write_frame(&mut w,&Request::Join{version:VERSION,role,room:resume.as_ref().map(|x|x.0),resume:resume.as_ref().map(|x|x.1.clone())})?;
+ let msg:Reply=serde_json::from_slice(&read_frame(&mut r,MAX_REPLY)?.ok_or_else(||io::Error::other("no join reply"))?).map_err(io::Error::other)?;
+ let(room,slot,token)=match msg{Reply::Joined{room,slot,token}=>(room,slot,token),Reply::Error{message}=>{shared.lock().unwrap().status=message.clone();return Err(io::Error::new(io::ErrorKind::PermissionDenied,message));},_=>return Err(io::Error::other("invalid join reply"))};
+ if slot>=10{return Err(io::Error::other("invalid slot"));}resume=Some((room,token));let mut seq=0u64;loop{let input={let mut x=shared.lock().unwrap();let i=x.input;x.input=Input{drive:i.drive,..Default::default()};i};seq+=1;write_frame(&mut w,&Request::Input{seq,input})?;
+ let msg:Reply=serde_json::from_slice(&read_frame(&mut r,MAX_REPLY)?.ok_or_else(||io::Error::other("server disconnected"))?).map_err(io::Error::other)?;
+ match msg{Reply::Snapshot{room:r,ack,humans,started,world} if r==room&&ack==seq&&world.cars.len()==10=>{let mut x=shared.lock().unwrap();x.room=Some(room);x.humans=humans;x.started=started;x.status=if started{"ONLINE"}else{"MATCHING"}.into();x.snapshot=Some(local_view(world,slot));},_=>return Err(io::Error::other("invalid snapshot"))}
+ std::thread::sleep(Duration::from_millis(15));}
+ })();if let Err(e)=result{shared.lock().unwrap().status=format!("OFFLINE: {e}");if e.kind()==io::ErrorKind::PermissionDenied{return;}}std::thread::sleep(Duration::from_secs(1));
+}}
