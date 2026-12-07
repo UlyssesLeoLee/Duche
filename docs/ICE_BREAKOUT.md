@@ -8,3 +8,6 @@ Select a class in the existing garage then click ICE BREAKOUT 5V5 (desktop opens
 
 ## Build regression 7e60286
 CI run 47608324331: 59 core tests passed; client compilation failed at ice_client.rs:56 (E0521). Pass an owned asset path into AssetServer::load to satisfy the asynchronous asset lifetime; checked all six HUD image filenames against repository contents. No gameplay rule or test was removed. Rendering and bot audit must still pass in the subsequent build.
+
+## V2.1 optimization
+Actual V2.0 artifact showed 2-second wins, 40 blue/0 red/10 draw and duplicate images. Raised basin to R=34/H=22; traction-limited tangent motion, vertical-speed cap and curvature constraint, finite boost, mirrored roles and alternating orb priority; cooperative AI gathering and retreat. New original environment-map reflections, glossy texture, oblique tracking camera, distinct skill art, overhead status, real recorded match-state screenshots. Audit now rejects identical images, short matches, skewed results and missing rescue/result phases. This is not full wheel physics or dynamic SSR. All changes require actual CI verification; no new score is claimed.
