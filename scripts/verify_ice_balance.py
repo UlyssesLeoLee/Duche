@@ -4,6 +4,10 @@ s=Path("screenshots/ice-audit.log").read_text()
 m=re.search(r"ICE_CASES=50 blue=(\d+) red=(\d+) draw=(\d+) unresolved=(\d+) rescues=(\d+) pushes=(\d+)",s)
 d=re.search(r"ICE_DURATION min=(\d+) median=(\d+) max=(\d+)",s)
 assert m and d
+moba=re.search(r'ICE_MOBA pushed_out=(\d+) knocked_in=(\d+) items=(\d+) weapon_hits=(\d+)',s)
+assert moba, 'missing MOBA audit telemetry'
+print('ICE_MOBA_COUNTS',moba.groups())
+assert int(moba.group(2))>0 and int(moba.group(3))>0, 'no actual item or enemy boundary interaction'
 b,r,t,u,rescue,push=map(int,m.groups())
 minimum,median,maximum=map(int,d.groups())
 errors=[]
