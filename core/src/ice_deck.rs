@@ -1,6 +1,6 @@
 //! Ordered, independently cooling equipment. Authoritative in both offline and online ice matches.
 use serde::{Serialize,Deserialize};
-use super::{V,Racer,World,tangent_impulse};
+use super::{V,World,tangent_impulse};
 pub const SLOTS:usize=6;
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]pub enum Card{#[default] Empty,Cannon,Scatter,Rail,Magnet,Primer,Relay,Plating,Repair,Nitro}
 impl Card{pub fn name(self)->&'static str{match self{Self::Empty=>"EMPTY",Self::Cannon=>"CANNON",Self::Scatter=>"SCATTER",Self::Rail=>"RAIL",Self::Magnet=>"MAGNET",Self::Primer=>"PRIMER",Self::Relay=>"RELAY",Self::Plating=>"PLATING",Self::Repair=>"REPAIR",Self::Nitro=>"NITRO"}}pub fn icon(self)->usize{match self{Self::Empty=>0,Self::Cannon=>6,Self::Scatter=>7,Self::Rail=>8,Self::Magnet=>2,Self::Primer=>16,Self::Relay=>4,Self::Plating=>13,Self::Repair=>13,Self::Nitro=>4}}fn stats(self)->Option<(f32,u32,f32,f32)>{match self{Self::Cannon=>Some((12.,150,3.,0.45)),Self::Scatter=>Some((7.,90,2.4,0.70)),Self::Rail=>Some((19.,270,5.,0.85)),Self::Magnet=>Some((10.,210,0.,-1.1)),_=>None}}}
