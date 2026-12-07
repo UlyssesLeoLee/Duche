@@ -70,11 +70,11 @@ impl World{
    let retreat=(r>R*0.60&&progress<1.0&&c.cd[0]>60&&c.energy<45.)||(r>R*0.77&&progress<0.5&&c.cd[0]>60);
    if retreat{aim=radial*(-1.);}else{let offset=(salt*0.03+phase*0.15).sin()*0.20;aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
    boost=!retreat&&r>R*0.48&&r<R&&progress>2.2&&c.heading.dot(radial)>0.70;
-   hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=threat&&enemy.is_some_and(|o|(o.p-c.p).unit().dot(c.heading)>0.4);
+   hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=enemy.is_some_and(|o|(o.p-c.p).len()<if c.weapon==Weapon::Pulse{6.3}else{5.}&&(o.p-c.p).unit().dot(c.heading)>0.4);
    if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}
   }
  }
- Input{drive:aim,boost,ram,shield:threat,tow,tow_enemy:hostile,target:None,ping:false,extra:[false;4],repair:c.hp<48.&&c.stun==0,nitro:!c.outside&&r>R*0.5&&c.energy<29.&&c.v.dot(radial)>1.5,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|matches!(u,Upgrade::Grip|Upgrade::Boost|Upgrade::Engine|Upgrade::Hook|Upgrade::Composite)).unwrap_or(0))}}
+ Input{drive:aim,boost,ram,shield:threat,tow,tow_enemy:hostile,target:None,ping:false,extra:[false;4],repair:c.hp<48.&&c.stun==0,nitro:!c.outside&&r>R*0.5&&c.energy<29.&&c.v.dot(radial)>1.5,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))}}
  }
  pub fn step(&mut self,inputs:[Input;10]){if self.result.is_some(){return;}self.tick+=1;let overtime=(self.tick.saturating_sub(60*100)as f32/(60.*80.)).min(3.);
  for i in 0..10{let a=inputs[i];let c=&mut self.cars[i];if let Some(k)=a.choice{if let Some(u)=c.choices.get(k).copied(){match u{Upgrade::Bumper=>{c.weapon=Weapon::Bumper;c.upgrades+=1;},Upgrade::Pulse=>{c.weapon=Weapon::Pulse;c.upgrades+=1;},Upgrade::Hook=>{c.weapon=Weapon::Hook;c.upgrades+=1;},Upgrade::Composite=>{c.armor=Armor::Composite;c.upgrades+=1;},Upgrade::Anchor=>{c.armor=Armor::Anchor;c.upgrades+=1;},Upgrade::Reactive=>{c.armor=Armor::Reactive;c.upgrades+=1;},_=>{if c.ranks[u.index()]<3{c.ranks[u.index()]+=1;c.upgrades+=1;}}}c.choices.clear();}}
@@ -138,6 +138,7 @@ impl World{
 #[test]fn explicit_invalid_target_never_falls_back(){let mut w=world();w.cars[0].p=V::new(34.,0.);w.cars[1].p=V::new(32.,0.);let mut a=[Input::default();10];a[0].tow=true;a[0].target=Some(5);w.step(a);assert_eq!(w.cars[0].cd[3],0);}
 #[test]fn smoke_blocks_hostile_lock_not_contact(){let mut w=world();w.cars[0].p=V::new(34.,0.);w.cars[5].p=V::new(38.,0.);w.cars[5].smoke_ticks=60;let mut a=[Input::default();10];a[0].tow_enemy=true;a[0].target=Some(5);w.step(a);assert_eq!(w.cars[0].cd[3],0);}
 #[test]fn grip_and_team_supply_consume_only_once(){let mut w=world();let mut a=[Input::default();10];a[0].extra[0]=true;w.step(a);assert_eq!(w.cars[0].supplies[0],0);assert!(w.cars[0].grip_ticks>0);w.cars[0].item_cd=0;w.cars[1].p=w.cars[0].p+V::new(4.,0.);w.cars[1].energy=0.;a[0].extra=[false,false,true,false];a[0].target=Some(1);w.step(a);assert_eq!(w.cars[0].supplies[2],0);assert!(w.cars[1].energy>=30.);}
+#[test]fn repulsor_hits_enemy_in_cone_not_ally(){let mut w=world();for i in 0..10{w.cars[i].p=V::new(-20.,(i as f32-5.)*4.);}w.cars[0].p=V::new(5.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[0].weapon=Weapon::Pulse;w.cars[5].p=V::new(10.,0.);w.cars[1].p=V::new(9.,4.);let mut a=[Input::default();10];a[0].ram=true;w.step(a);assert!(w.weapon_hits>0);assert!(w.cars[5].v.x>0.);assert!(w.cars[1].v.x.abs()<0.1);}
 #[test]fn downhill_gravity(){let mut w=world();w.cars[0].p=V::new(25.,0.);w.step([Input::default();10]);assert!(w.cars[0].v.x<0.);}
 #[test]fn deterministic_finite(){let mut a=world();let mut b=world();for _ in 0..1800{a.bot_step();b.bot_step();}assert_eq!(a.counts(),b.counts());for (x,y) in a.cars.iter().zip(&b.cars){assert_eq!(x.p,y.p);assert!(x.p.x.is_finite()&&x.p.z.is_finite());}}
 }

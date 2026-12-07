@@ -33,7 +33,7 @@ jobs:
       - name: Test authoritative rules
         run: cargo test -p nemesis-core
       - name: Test ten real TCP clients, room isolation and reconnect
-        run: cargo test -p nemesis-server --test ice_network
+        run: cargo test -p nemesis-server --bin ice-server --test ice_network
       - name: Compile Bevy client and server
         run: |
           set -o pipefail

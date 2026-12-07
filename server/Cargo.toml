@@ -6,3 +6,7 @@ edition.workspace = true
 [dependencies]
 nemesis-core.workspace = true
 serde_json.workspace = true
+
+serde.workspace = true
+sha2 = "0.10"
+getrandom = "0.3"

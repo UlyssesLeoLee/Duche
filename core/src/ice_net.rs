@@ -1,16 +1,18 @@
 //! Versioned Ice Breakout wire protocol. Only input commands travel from client to authority.
 use serde::{Serialize,Deserialize};
 use crate::ice::{Input,Role,World};
-pub const VERSION:u16=1;
+pub const VERSION:u16=2;
+#[derive(Clone,Copy,Debug,Serialize,Deserialize)]pub struct Rating{pub points:i32,pub wins:u32,pub losses:u32,pub draws:u32}
+impl Default for Rating{fn default()->Self{Self{points:1000,wins:0,losses:0,draws:0}}}
 pub const MAX_REQUEST:usize=4096;
 pub const MAX_REPLY:usize=262144;
 #[derive(Debug,Serialize,Deserialize)]pub enum Request{
- Join{version:u16,role:Role,room:Option<u64>,resume:Option<String>},
+ Join{version:u16,role:Role,room:Option<u64>,resume:Option<String>,#[serde(default)]account:Option<String>,#[serde(default)]ranked:bool},
  Input{seq:u64,input:Input},Ping
 }
 #[derive(Debug,Serialize,Deserialize)]pub enum Reply{
- Joined{room:u64,slot:usize,token:String},
- Snapshot{room:u64,ack:u64,humans:usize,started:bool,world:World},
+ Joined{room:u64,slot:usize,token:String,account:Option<String>,rating:Rating,ranked:bool},
+ Snapshot{room:u64,ack:u64,humans:usize,started:bool,world:World,rating:Rating},
  Error{message:String},Pong
 }
 /// Reject oversized frames before allocating unbounded memory.
