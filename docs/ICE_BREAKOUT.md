@@ -86,3 +86,6 @@ CI 48004316170 passed 90 core tests, TCP, workspace build, 50 matches and 288 pa
 
 ## V2.13 combat VFX readability
 V2.12 CI 48005202172 passed in full: 90 core tests, ten TCP clients, 50 5v5 matches (21/29, no unresolved), 288 paired build tests with all six draw-adjusted matchup rates between 39.6% and 52.1%, six game-economy/interaction gates, 1000 policy simulations, 480 immunity plus 480 positive controls, 375 class/difficulty controls, eight actual Ice captures, and 14 replay/UI/resolution review captures. New pass adds ten expanding emissive impact rings keyed to authoritative last_hit, makes auto-weapon beams 55% thicker for readability, captures a naturally occurring impact state, and requires impact/boost entity telemetry. Pending next CI.
+
+## V2.14 impact ring visual correction
+V2.13 full CI 48007058232 passed, including 90 core tests, 288 build comparisons, nine Ice captures and 14 full-game review captures. Manual inspection of the new impact replay showed the ring entity was active but too small (radius under the vehicle footprint), so it was visually occluded. Increase torus to match the already-visible player marker's radius, strengthen emissive output and make the expanding pulse larger. This is a visual correction only; authoritative collision, damage, knock-in and win rules are unchanged. Pending CI and screenshot inspection.
