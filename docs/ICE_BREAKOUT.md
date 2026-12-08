@@ -89,3 +89,6 @@ V2.12 CI 48005202172 passed in full: 90 core tests, ten TCP clients, 50 5v5 matc
 
 ## V2.14 impact ring visual correction
 V2.13 full CI 48007058232 passed, including 90 core tests, 288 build comparisons, nine Ice captures and 14 full-game review captures. Manual inspection of the new impact replay showed the ring entity was active but too small (radius under the vehicle footprint), so it was visually occluded. Increase torus to match the already-visible player marker's radius, strengthen emissive output and make the expanding pulse larger. This is a visual correction only; authoritative collision, damage, knock-in and win rules are unchanged. Pending CI and screenshot inspection.
+
+## V2.15 impact color correction
+V2.14 CI 48008413812 passed completely. Visual inspection showed the impact material's third glow argument had been interpreted as blue emission rather than intensity, blending into the blue ice; corrected it to amber emission (4.0,1.2,0.12), enlarged the shockwave to extend beyond the car footprint, and retained the 24-tick expanding animation. Pending screenshot verification.
