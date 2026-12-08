@@ -50,7 +50,8 @@ jobs:
         run: |
           set -o pipefail
           cargo run --release -p nemesis-server --bin ice-build-audit | tee screenshots/ice-build-audit.log
-          grep -q 'ICE_BUILD_CASES=144' screenshots/ice-build-audit.log
+          grep -q 'ICE_BUILD_CASES=288' screenshots/ice-build-audit.log
+          /usr/bin/python3 scripts/verify_ice_build_balance.py
       - name: Render Ice Breakout actual gameplay
         run: bash scripts/render_ice.sh
       - uses: actions/upload-artifact@v6

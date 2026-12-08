@@ -45,6 +45,17 @@ impl World{
  self.result=match self.counts(){[5,5]=>Some(Result::Draw),[5,_]=>Some(Result::Blue),[_,5]=>Some(Result::Red),_ if self.tick>=MATCH_LIMIT=>Some(Result::Draw),_=>None};}
  pub fn needs_help(&self,i:usize)->bool{let c=&self.cars[i];!c.outside&&(c.stun>0||c.hp<40.||(c.p.len()>R*0.55&&c.v.dot(c.p.unit())<1.2&&c.energy<36.))}
  fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{if c.upgrades==2&&c.weapon==Weapon::Stock{c.choices=vec![Upgrade::Bumper,Upgrade::Pulse,Upgrade::Hook];c.xp-=3;return;}if c.upgrades==3{c.choices=vec![Upgrade::EquipCannon,Upgrade::EquipRescue,Upgrade::EquipRelay];c.xp-=3;return;}if c.upgrades==5&&c.armor==Armor::Stock{c.choices=vec![Upgrade::Composite,Upgrade::Anchor,Upgrade::Reactive];c.xp-=3;return;}let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add((i%5)as u64*31).wrapping_add(((i/5+(self.seed as usize&1))%2)as u64*17)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
+ fn orb_claim_rank(&self,racer:usize,orb:usize)->usize{
+  let c=&self.cars[racer];let target=self.orbs[orb].p;let own=(target-c.p).len();
+  self.cars.iter().enumerate().filter(|(j,o)|{
+   if *j==racer||o.team!=c.team||o.outside||o.upgrades>=2{return false;}
+   let side=(o.team+(self.seed as usize&1))%2;
+   let salt=(self.seed.wrapping_mul(97).wrapping_add((*j%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
+   let until=28.+(salt%17.)+if o.role==Role::Hephaestus{8.}else{0.};
+   if self.tick as f32/60.>=until{return false;}
+   let other=(target-o.p).len();other<own-0.01||((other-own).abs()<=0.01&&*j<racer)
+  }).count()
+ }
  pub fn intercept_point(enemy:V)->V{enemy.unit()*(enemy.len()+4.2).min(LIMIT-0.8)}
  pub fn bot(&self,i:usize)->Input{
  let c=&self.cars[i];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let r=c.p.len();let phase=self.tick as f32/60.;let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
@@ -89,7 +100,7 @@ impl World{
   let gather_until=28.+(salt%17.)+if c.role==Role::Hephaestus{8.}else{0.};
   let gather=phase<gather_until&&c.upgrades<2;
   if gather{
-   if let Some(o)=self.orbs.iter().filter(|o|o.ready<=self.tick&&o.p.len()<R*0.76).min_by(|a,b|{let score=|o:&Orb|(o.p-c.p).len()+((o.p.z*0.11+salt*0.07).sin()+1.)*4.;score(a).total_cmp(&score(b))}){aim=(o.p-c.p-c.v*0.45).unit();}else{let ang=phase*0.22+salt*0.1;aim=(V::new(ang.cos(),ang.sin())*13.-c.p).unit();}
+   let orb=self.orbs.iter().enumerate().filter(|(_,o)|o.ready<=self.tick&&o.p.len()<R*0.76).map(|(index,o)|{let score=(o.p-c.p).len()+self.orb_claim_rank(i,index)as f32*12.+((o.p.z*0.11+salt*0.07).sin()+1.)*1.5;(o,score)}).min_by(|a,b|a.1.total_cmp(&b.1)).map(|(o,_)|o);if let Some(o)=orb{aim=(o.p-c.p-c.v*0.45).unit();}else{let ang=phase*0.22+salt*0.1;aim=(V::new(ang.cos(),ang.sin())*13.-c.p).unit();}
    if let Some(e)=enemy{if (e.p-c.p).len()<8.&&matches!(c.role,Role::Titan|Role::Ares){aim=(e.p-c.p).unit();ram=threat;}}
   }else{
    let progress=c.v.dot(radial);
@@ -183,6 +194,7 @@ impl World{
  pub fn bot_step(&mut self){let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
+#[test]fn orb_claim_rank_reserves_nearest_resource_for_nearest_teammate(){let mut w=world();for c in &mut w.cars{c.p=V::new(50.,50.);c.upgrades=0;c.outside=false;}w.cars[0].p=V::new(0.,0.);w.cars[1].p=V::new(0.,5.);w.cars[2].team=1;w.orbs[0].p=V::new(0.,2.);assert_eq!(w.orb_claim_rank(0,0),0);assert_eq!(w.orb_claim_rank(1,0),1);w.cars[0].p=V::new(0.,3.);w.cars[1].p=V::new(0.,3.);assert_eq!(w.orb_claim_rank(0,0),0);assert_eq!(w.orb_claim_rank(1,0),1);w.cars[0].upgrades=2;assert_eq!(w.orb_claim_rank(1,0),0);}
 #[test]fn intercept_targets_outer_shoulder_with_boundary_margin(){let e=V::new(SAFE+1.,0.);let p=World::intercept_point(e);assert!(p.x>e.x+3.);assert!(p.len()<=LIMIT-0.79);let e=V::new(0.,LIMIT-0.1);let p=World::intercept_point(e);assert!(p.len()<=LIMIT-0.79);}
 #[test]fn emergency_breakout_elects_two_outer_interceptors(){let mut w=world();w.cars[0].p=V::new(45.,0.);w.cars[2].p=V::new(45.,2.);w.cars[5].p=V::new(39.5,0.);w.cars[6].p=V::new(39.5,3.);w.cars[7].p=V::new(39.5,-3.);w.cars[8].p=V::new(37.5,6.);for i in 5..9{w.cars[i].outside=true;}w.cars[0].outside=true;w.cars[2].outside=true;assert_eq!(w.counts(),[2,4]);let a=w.bot(0);let b=w.bot(2);assert!(a.drive.dot(w.cars[0].p.unit())< -0.2);assert!(b.drive.dot(w.cars[2].p.unit())< -0.2);}
 #[test]fn bots_use_consumables_for_stun_slope_team_and_threat(){let mut w=world();w.cars[0].stun=30;w.cars[0].supplies[1]=1;assert!(w.bot(0).extra[1]);w.cars[0].stun=0;w.cars[0].p=V::new(27.,0.);w.cars[0].v=V::default();w.cars[0].supplies[0]=1;w.cars[0].supplies[1]=0;assert!(w.bot(0).extra[0]);w.cars[0].p=V::default();w.cars[0].supplies[0]=0;w.cars[0].supplies[2]=1;w.cars[1].p=V::new(4.,0.);w.cars[1].energy=0.;let share=w.bot(0);assert!(share.extra[2]);assert_eq!(share.target,Some(1));w.cars[0].supplies[2]=0;w.cars[0].supplies[3]=1;w.cars[5].p=V::new(4.,0.);assert!(w.bot(0).extra[3]);}

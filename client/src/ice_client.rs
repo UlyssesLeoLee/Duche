@@ -108,12 +108,12 @@ fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<S
  }
  for (i,c) in g.sim.cars.iter().enumerate(){let root=cmd.spawn((Racer(i),Transform::IDENTITY,Visibility::Inherited)).id();let body=ice_cars.spawn(&mut cmd,&a,c.role,if c.team==0{azure.clone()}else{red.clone()},c.team==0,i==0);cmd.entity(body).insert(BodyRole(c.role));cmd.entity(root).add_child(body);if i==0{let marker=cmd.spawn((Mesh3d(meshes.add(Torus::new(1.72,1.76))),MeshMaterial3d(a.gold.clone()),Transform::from_xyz(0.,0.10,0.).with_scale(Vec3::new(1.,0.30,1.26)))).id();cmd.entity(root).add_child(marker);}
  let e=cmd.spawn((Shield(i),Mesh3d(a.ring.clone()),MeshMaterial3d(light.clone()),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);
- for side in [-0.65,0.65]{let e=cmd.spawn((Exhaust(i,side),Mesh3d(mountain.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);}
+ for side in [-0.65,0.65]{let e=cmd.spawn((Exhaust(i,side),Mesh3d(mountain.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(e);}let trail=cmd.spawn((Trail(i),Mesh3d(a.cube.clone()),MeshMaterial3d(if c.team==0{a.plasma.clone()}else{a.ember.clone()}),Transform::IDENTITY,Visibility::Hidden)).id();cmd.entity(root).add_child(trail);
 
  }
  for i in 0..10{cmd.spawn((Gun(i),Mesh3d(a.cube.clone()),MeshMaterial3d(a.gold.clone()),Transform::IDENTITY));cmd.spawn((ShotBeam(i),Mesh3d(a.cube.clone()),MeshMaterial3d(a.plasma.clone()),Transform::IDENTITY,Visibility::Hidden));}
  for(i,o)in g.sim.orbs.iter().enumerate(){let crystal=meshes.add(Sphere::new(0.65).mesh().ico(0).unwrap());let e=shape(&mut cmd,&a,crystal,point(o.p,0.9),Vec3::new(1.,1.6,1.),a.plasma.clone());cmd.entity(e).insert(Orb(i));}
- cmd.insert_resource(ice_cars);cmd.insert_resource(TeamPaint([azure,red]));cmd.insert_resource(a);
+ info!("ICE_VFX boost_trails=10 exhausts=20");cmd.insert_resource(ice_cars);cmd.insert_resource(TeamPaint([azure,red]));cmd.insert_resource(a);
 }
 fn label(cmd:&mut Commands,parent:Entity,key:Hud,size:f32,x:f32,y:f32){let e=comic::text(cmd,parent,"",size,Color::WHITE,comic::at(x,y));cmd.entity(e).insert(key);}
 fn action(cmd:&mut Commands,assets:&AssetServer,a:ButtonAction,title:&str,img:&str,node:Node,skill:Option<usize>){let e=cmd.spawn((a,Button,Hovered::default(),node,GlobalZIndex(8),ImageNode::new(assets.load(img.to_owned())))).id();let t=comic::text(cmd,e,title,13.,Color::WHITE,Node{position_type:PositionType::Absolute,bottom:Val::Px(-12.),left:Val::Px(0.),right:Val::Px(0.),justify_content:JustifyContent::Center,..default()});if let Some(i)=skill{cmd.entity(t).insert(Hud::Skill(i));}}
