@@ -7,7 +7,7 @@ assert m and d
 gear=re.search(r'ICE_DECK forged=(\d+) fused=(\d+) linked=(\d+) supported=(\d+) builds=(\d+)',s)
 assert gear, 'missing ordered equipment telemetry'
 print('ICE_DECK_COUNTS',gear.groups())
-assert int(gear.group(1))>0 and int(gear.group(5))>=5, 'no rank growth or build diversity'
+assert all(int(gear.group(i))>0 for i in range(1,5)) and int(gear.group(5))>=5, 'missing actual forge, fusion, chain, rescue or build diversity'
 moba=re.search(r'ICE_MOBA pushed_out=(\d+) knocked_in=(\d+) items=(\d+) weapon_hits=(\d+)',s)
 assert moba, 'missing MOBA audit telemetry'
 print('ICE_MOBA_COUNTS',moba.groups())
@@ -16,6 +16,7 @@ b,r,t,u,rescue,push=map(int,m.groups())
 minimum,median,maximum=map(int,d.groups())
 errors=[]
 if min(b,r)<5:errors.append("one-sided wins: "+str((b,r)))
+if int(moba.group(1))==0:errors.append('no actual allied boundary crossing')
 if u>10:errors.append("too many unresolved: "+str(u))
 if minimum<20 or median<45:errors.append("matches too short: "+str((minimum,median)))
 if rescue==0 or push==0:errors.append("no real team interaction")
