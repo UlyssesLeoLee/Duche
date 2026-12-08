@@ -23,7 +23,9 @@ for p in sorted((root/"ice-review").glob("*.png")):
   assert h not in seen, f"Duplicate image {p}"
   seen.add(h)
   if p.stem=="opening":assert state["tick"]==120 and state["result"] is None
-  if p.stem=="contest":assert state["tick"]>=60*50 and state["result"] is None and any(c["p"]["x"]**2+c["p"]["z"]**2>20**2 for c in state["cars"]), "contest replay must show vehicles progressing onto the outer bowl"
+  if p.stem=="contest":assert state["tick"]>=60*50 and state["result"] is None
+  if p.stem=="perimeter":assert state["tick"]>=60*118 and state["result"] is None and any(c["p"]["x"]**2+c["p"]["z"]**2>20**2 for c in state["cars"]), "perimeter replay must show actual progress onto the outer bowl"
+  if p.stem=="boost":assert any(c["cd"][0]>310 and (c["v"]["x"]**2+c["v"]["z"]**2)**0.5>4. for c in state["cars"]), "boost replay must contain a naturally active boost"
   if p.stem=="upgrade":assert state["cars"][0]["choices"] and state["result"] is None
   if p.stem=="rescue":assert state["rescues"]>0 and any(c["outside"] for c in state["cars"]) and state["result"] is None
   if p.stem=="result":assert state["result"] is not None
@@ -41,7 +43,7 @@ for p in sorted((root/"ice-review").glob("*.png")):
  print("ICE_REVIEW_OK",p.stem,state["tick"],state["result"])
 assert len(seen)>=3
 assert "ice_vfx boost_trails=10 exhausts=20" in Path("screenshots/ice-review/contest.png.log").read_text(errors="replace").lower(), "boost trail entities were not spawned"
-assert all((root/"ice-review"/f"{n}.png").is_file() for n in ["opening","contest","upgrade"])
+assert all((root/"ice-review"/f"{n}.png").is_file() for n in ["opening","contest","perimeter","upgrade"])
 assert (root/"ice-review/deck-expanded.png").is_file()
 with Image.open(root/"ice-review/contest.png") as compact, Image.open(root/"ice-review/deck-expanded.png") as expanded:
  assert ImageChops.difference(compact.convert("RGB").crop((370,482,910,595)),expanded.convert("RGB").crop((370,482,910,595))).getbbox(), "expanded rack did not change actual pixels"

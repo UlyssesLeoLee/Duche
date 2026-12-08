@@ -46,7 +46,7 @@ jobs:
           set -o pipefail
           cargo run --release -p nemesis-server --bin ice-audit | tee screenshots/ice-audit.log
           grep -q 'ICE_CASES=50' screenshots/ice-audit.log
-      - name: Compare four starting builds in 48 paired side-swapped matches
+      - name: Compare four starting builds in 288 paired side-swapped matches
         run: |
           set -o pipefail
           cargo run --release -p nemesis-server --bin ice-build-audit | tee screenshots/ice-build-audit.log
