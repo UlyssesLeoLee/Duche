@@ -103,7 +103,7 @@ impl World{
    let stuck=!c.outside&&r>R*0.55&&r<R*0.98&&c.v.dot(radial)<1.2&&c.grip_ticks<30;
    let supply_ally=self.cars.iter().enumerate().filter(|(j,o)|*j!=i&&o.team==c.team&&(o.p-c.p).len()<=8.&&o.energy<o.capacity()-35.).min_by(|(_,a),(_,b)|a.energy.total_cmp(&b.energy));
    if c.supplies[0]>0&&stuck{extra[0]=true;}
-   else if c.supplies[2]>0&&!tow&&!hostile&&tactical_target.is_none(){if let Some((j,_))=supply_ally{extra[2]=true;item_target=Some(j);}}
+   else if c.supplies[2]>0&&!tow&&!hostile&&tactical_target.is_none()&&supply_ally.is_some(){if let Some((j,_))=supply_ally{extra[2]=true;item_target=Some(j);}}
    else if c.supplies[3]>0&&threat&&c.smoke_ticks<45{extra[3]=true;}
   }
  }
