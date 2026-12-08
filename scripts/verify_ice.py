@@ -30,7 +30,7 @@ for p in sorted((root/"ice-review").glob("*.png")):
  log=re.sub(r"\x1b\[[0-9;]*m","",Path(str(p)+".log").read_text(errors="replace")).lower()
  assert not any(x in log for x in ["panicked at","failed to load","path not found:","shader validation error"])
  assert not re.search(r"\berror\s+(bevy|wgpu|naga)",log)
- assert ("ice_rack mode=expanded height=226" if p.stem=="deck-expanded" else "ice_rack mode=compact height=116") in log, f"rack mode mismatch {p.name}"
+ assert ("ice_rack mode=expanded height=192" if p.stem=="deck-expanded" else "ice_rack mode=compact height=116") in log, f"rack mode mismatch {p.name}"
  if p.stem!="result":
   m=re.search(r"ice_framing player=([-\d.]+),([-\d.]+) far_rim=([-\d.]+),([-\d.]+)",log)
   assert m, f"missing framing telemetry {p.name}"

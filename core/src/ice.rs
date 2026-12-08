@@ -45,12 +45,13 @@ impl World{
  self.result=match self.counts(){[5,5]=>Some(Result::Draw),[5,_]=>Some(Result::Blue),[_,5]=>Some(Result::Red),_ if self.tick>=MATCH_LIMIT=>Some(Result::Draw),_=>None};}
  pub fn needs_help(&self,i:usize)->bool{let c=&self.cars[i];!c.outside&&(c.stun>0||c.hp<40.||(c.p.len()>R*0.55&&c.v.dot(c.p.unit())<1.2&&c.energy<36.))}
  fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{if c.upgrades==2&&c.weapon==Weapon::Stock{c.choices=vec![Upgrade::Bumper,Upgrade::Pulse,Upgrade::Hook];c.xp-=3;return;}if c.upgrades==3{c.choices=vec![Upgrade::EquipCannon,Upgrade::EquipRescue,Upgrade::EquipRelay];c.xp-=3;return;}if c.upgrades==5&&c.armor==Armor::Stock{c.choices=vec![Upgrade::Composite,Upgrade::Anchor,Upgrade::Reactive];c.xp-=3;return;}let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add((i%5)as u64*31).wrapping_add(((i/5+(self.seed as usize&1))%2)as u64*17)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
+ pub fn intercept_point(enemy:V)->V{enemy.unit()*(enemy.len()+4.2).min(LIMIT-0.8)}
  pub fn bot(&self,i:usize)->Input{
  let c=&self.cars[i];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let r=c.p.len();let phase=self.tick as f32/60.;let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
  let ally=self.cars.iter().enumerate().filter(|(j,o)|*j!=i&&o.team==c.team&&!o.outside).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len()));
  let enemy=self.cars.iter().filter(|o|o.team!=c.team&&!o.outside).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len()));
  let outside_enemy=self.cars.iter().filter(|o|o.team!=c.team&&o.outside).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len()));let outside_threat=c.outside&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<7.);let threat=outside_threat||enemy.is_some_and(|o|(o.p-c.p).len()<5.);
- let mut aim=radial;let mut tow=false;let mut hostile=false;let mut boost=false;let mut ram=false;
+ let mut aim=radial;let mut tow=false;let mut hostile=false;let mut boost=false;let mut ram=false;let mut tactical_target=None;let mut turret_target=None;
  if c.outside{
   if let Some((_j,a))=ally{let d=(a.p-c.p).len();let reach=12.+2.*c.ranks[7]as f32+if matches!(c.role,Role::Nemesis|Role::Hephaestus){4.}else{0.};
    tow=d<reach&&c.p.len()>a.p.len()+1.;
@@ -59,6 +60,23 @@ impl World{
    if rescuer&&stuck&&(self.tick+(salt as u32)*13)%2100<270{aim=(a.p-c.p).unit();}else{let target=a.p.unit()*(SAFE+2.5);aim=((target-c.p)*0.8-c.v*0.6).cap(1.);}
   }else{aim=(radial*(SAFE+2.5)-c.p-c.v*0.7).cap(1.);}
  if outside_threat{let e=outside_enemy.unwrap();let tangent=V::new(-radial.z,radial.x);let away=(c.p-e.p).dot(tangent);let avoid=tangent*if away>=0.{1.}else{-1.};let edge=radial*((SAFE+5.-r)*0.75);aim=(avoid+edge).cap(1.);tow=false;boost=c.heading.dot(aim)>0.75&&c.energy>45.;}
+ // One eligible interceptor, remaining allies continue their rescue and evasion policies.
+ let counts=self.counts();let emergency=counts[1-c.team]==4;
+ let eligible=self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside&&o.stun==0&&o.hp>35.&&(matches!(o.role,Role::Ares|Role::Titan)||emergency)).min_by(|(_,a),(_,b)|{let distance=|x:&Racer|outside_enemy.map(|e|(e.p-x.p).len()).unwrap_or(1000.);distance(a).total_cmp(&distance(b))}).map(|(j,_)|j)==Some(i);
+ if eligible&&counts[c.team]>=2&&(emergency||!ally.is_some_and(|(j,a)|self.needs_help(j)&&(a.p-c.p).len()<12.)){
+  if let Some(e)=outside_enemy.filter(|o|o.p.len()<LIMIT-2.5){
+   let dist=(e.p-c.p).len();if dist<(if emergency{24.}else{15.}){
+    let er=e.p.unit();let outer=(c.p-e.p).dot(er)>1.8;let hit=(e.p-c.p).unit();
+    let goal=Self::intercept_point(e.p);let tangent=V::new(-er.z,er.x);
+    let side=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};
+    let approach=if !outer&&dist<6.{goal+tangent*5.*side}else{goal};
+    aim=if outer&&dist<7.5&&hit.dot(er)< -0.35{hit}else{(approach-c.p-c.v*0.25).unit()};
+    tow=false;hostile=false;turret_target=Some(hit);
+    boost=outer&&dist<7.5&&dist>3.2&&hit.dot(er)< -0.35&&c.heading.dot(hit)>0.82&&c.energy>40.;
+    if c.hp<45.&&!emergency{aim=radial;boost=false;}
+   }
+  }
+ }
  }else{
   // Seek crystals and fight in the basin before attempting the steep climb. No global escape lock.
   let gather_until=28.+(salt%17.)+if c.role==Role::Hephaestus{8.}else{0.};
@@ -72,10 +90,10 @@ impl World{
    if retreat{aim=radial*(-1.);}else{let offset=(salt*0.03+phase*0.15).sin()*0.20;aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
    boost=!retreat&&r>R*0.48&&r<R&&progress>2.2&&c.heading.dot(radial)>0.70;
    hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=enemy.is_some_and(|o|(o.p-c.p).len()<if c.weapon==Weapon::Pulse{6.3}else{5.}&&(o.p-c.p).unit().dot(c.heading)>0.4);
-   if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}
+   if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}if !tow&&matches!(c.role,Role::Nemesis)&&self.counts()[1-c.team]>=3{if let Some((j,e))=self.cars.iter().enumerate().filter(|(_,o)|o.team!=c.team&&o.outside&&(o.p-c.p).len()<12.&&o.p.len()>r+2.&&(c.p-o.p).dot(o.p.unit())< -1.).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())){hostile=true;tactical_target=Some(j);turret_target=Some((e.p-c.p).unit());}}
   }
  }
- let (swap,forge,fuse)=if self.tick%15==i as u32{c.deck.bot_edit(c.role)}else{(None,None,None)};let support_aim=ally.and_then(|(j,a)|if c.deck.slots.iter().any(|s|s.card==deck::Card::Rescue&&s.cd<60)&&c.p.len()>a.p.len()+2.&&(c.p-a.p).dot(a.p.unit())>0.5&&(a.p-c.p).len()<12.&&(self.needs_help(j)||a.energy<42.){Some((a.p-c.p).unit())}else{None});Input{drive:aim,boost,ram:false,shield:threat,tow,tow_enemy:hostile,target:None,ping:false,extra:[false;4],aim:support_aim.or_else(||self.cars.iter().filter(|o|o.team!=c.team).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())).map(|o|(o.p-c.p).unit())),swap,forge,fuse,repair:c.hp<48.&&c.stun==0,nitro:!c.outside&&r>R*0.5&&c.energy<29.&&c.v.dot(radial)>1.5,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::EquipCannon|Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::EquipRelay|Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::EquipRescue|Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))}}
+ let (swap,forge,fuse)=if self.tick%15==i as u32{c.deck.bot_edit(c.role)}else{(None,None,None)};let support_aim=ally.and_then(|(j,a)|if c.deck.slots.iter().any(|s|s.card==deck::Card::Rescue&&s.cd<60)&&c.p.len()>a.p.len()+2.&&(c.p-a.p).dot(a.p.unit())>0.5&&(a.p-c.p).len()<12.&&(self.needs_help(j)||a.energy<42.){Some((a.p-c.p).unit())}else{None});Input{drive:aim,boost,ram:false,shield:threat,tow,tow_enemy:hostile,target:tactical_target,ping:false,extra:[false;4],aim:turret_target.or(support_aim).or_else(||self.cars.iter().filter(|o|o.team!=c.team).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())).map(|o|(o.p-c.p).unit())),swap,forge,fuse,repair:c.hp<48.&&c.stun==0,nitro:!c.outside&&r>R*0.5&&c.energy<29.&&c.v.dot(radial)>1.5,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::EquipCannon|Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::EquipRelay|Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::EquipRescue|Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))}}
  }
  // Apply exactly one valid pending choice. Keep progression independent of physics.
  fn apply_upgrade(c:&mut Racer,choice:Option<usize>){
@@ -144,6 +162,7 @@ impl World{
  pub fn bot_step(&mut self){let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
+#[test]fn intercept_targets_outer_shoulder_with_boundary_margin(){let e=V::new(SAFE+1.,0.);let p=World::intercept_point(e);assert!(p.x>e.x+3.);assert!(p.len()<=LIMIT-0.79);let e=V::new(0.,LIMIT-0.1);let p=World::intercept_point(e);assert!(p.len()<=LIMIT-0.79);}
 #[test]fn valid_upgrade_grants_once_invalid_keeps_offer(){let mut w=world();let c=&mut w.cars[0];c.choices=vec![Upgrade::Engine];let before=c.deck.points;World::apply_upgrade(c,Some(9));assert_eq!(c.choices,vec![Upgrade::Engine]);assert_eq!(c.deck.points,before);World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);assert_eq!(c.ranks[0],1);assert!(c.choices.is_empty());World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);}
 #[test]fn individual_escape_not_win(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,None);}
 #[test]fn all_five_same_team_required(){let mut w=world();for i in 0..4{w.cars[i].p=V::new(SAFE+1.,0.);}w.cars[5].p=V::new(-SAFE-1.,0.);w.resolve();assert_eq!(w.counts(),[4,1]);assert_eq!(w.result,None);w.cars[4].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.result,Some(Result::Blue));}
