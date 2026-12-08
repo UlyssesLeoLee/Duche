@@ -29,7 +29,7 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
   let t=&w.cars[j];let delta=t.p-c.p;let distance=delta.len().max(0.1);
   let radial=tangent_impulse(t.p,delta*(1./distance),imp).dot(t.p.unit());
   if support{let urgency=if t.stun>0{2.0}else if t.hp<40.{1.2}else{0.4};radial*3.0+urgency-distance*0.04}
-  else{let boundary=if t.outside{1.0+(t.p.len()/super::SAFE).min(1.5)*0.35}else{0.};-radial*3.0+boundary+(100.-t.hp)*0.004-if t.shield>0{0.6}else{0.}-distance*0.035}
+  else{let boundary=if t.outside{1.0+(t.p.len()/super::SAFE).min(1.5)*0.35}else{0.};-radial*3.0+boundary+(100.-t.hp)*0.004-(if t.shield>0{0.6}else{0.})-distance*0.035}
  };
  score(j).total_cmp(&score(l))
 });if let Some(j)=target{hits.push((i,k,j,cd,dmg,imp));}}}

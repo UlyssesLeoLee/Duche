@@ -62,9 +62,9 @@ impl World{
  if outside_threat{let e=outside_enemy.unwrap();let tangent=V::new(-radial.z,radial.x);let away=(c.p-e.p).dot(tangent);let avoid=tangent*if away>=0.{1.}else{-1.};let edge=radial*((SAFE+5.-r)*0.75);aim=(avoid+edge).cap(1.);tow=false;boost=c.heading.dot(aim)>0.75&&c.energy>45.;}
  // One eligible interceptor, remaining allies continue their rescue and evasion policies.
  let counts=self.counts();let emergency=counts[1-c.team]==4;
- let team_intercept_target=self.cars.iter().filter(|o|o.team!=c.team&&o.outside&&o.p.len()<LIMIT-2.5).max_by(|a,b|{let score=|o:&Racer|o.p.len()-o.hp*0.025-if o.shield>0{4.}else{0.};score(a).total_cmp(&score(b))});
+ let team_intercept_target=self.cars.iter().filter(|o|o.team!=c.team&&o.outside&&o.p.len()<LIMIT-2.5).max_by(|a,b|{let score=|o:&Racer|o.p.len()-o.hp*0.025-(if o.shield>0{4.}else{0.});score(a).total_cmp(&score(b))});
  let nearby_help=ally.is_some_and(|(j,a)|self.needs_help(j)&&(a.p-c.p).len()<12.);
- let mut candidates:Vec<(usize,u8,f32)>=self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside&&o.stun==0&&o.hp>35.&&(matches!(o.role,Role::Ares|Role::Titan)||emergency)).map(|(j,o)|(j,if matches!(o.role,Role::Ares|Role::Titan){0}else{1},team_intercept_target.map(|e|(o.p-e.p).len()).unwrap_or(1000.))).collect();
+ let mut candidates:Vec<(usize,u8,f32)> =self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside&&o.stun==0&&o.hp>35.&&(matches!(o.role,Role::Ares|Role::Titan)||emergency)).map(|(j,o)|(j,if matches!(o.role,Role::Ares|Role::Titan){0}else{1},team_intercept_target.map(|e|(o.p-e.p).len()).unwrap_or(1000.))).collect();
  candidates.sort_by(|a,b|a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)));
  let max_interceptors=if emergency&&!nearby_help{2}else{1};
  let intercept_rank=candidates.iter().take(max_interceptors).position(|(j,_,_)|*j==i);
