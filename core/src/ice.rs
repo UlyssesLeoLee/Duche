@@ -62,13 +62,20 @@ impl World{
  if outside_threat{let e=outside_enemy.unwrap();let tangent=V::new(-radial.z,radial.x);let away=(c.p-e.p).dot(tangent);let avoid=tangent*if away>=0.{1.}else{-1.};let edge=radial*((SAFE+5.-r)*0.75);aim=(avoid+edge).cap(1.);tow=false;boost=c.heading.dot(aim)>0.75&&c.energy>45.;}
  // One eligible interceptor, remaining allies continue their rescue and evasion policies.
  let counts=self.counts();let emergency=counts[1-c.team]==4;
- let eligible=self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside&&o.stun==0&&o.hp>35.&&(matches!(o.role,Role::Ares|Role::Titan)||emergency)).min_by(|(_,a),(_,b)|{let distance=|x:&Racer|outside_enemy.map(|e|(e.p-x.p).len()).unwrap_or(1000.);distance(a).total_cmp(&distance(b))}).map(|(j,_)|j)==Some(i);
- if eligible&&counts[c.team]>=2&&(emergency||!ally.is_some_and(|(j,a)|self.needs_help(j)&&(a.p-c.p).len()<12.)){
-  if let Some(e)=outside_enemy.filter(|o|o.p.len()<LIMIT-2.5){
+ let team_intercept_target=self.cars.iter().filter(|o|o.team!=c.team&&o.outside&&o.p.len()<LIMIT-2.5).max_by(|a,b|{let score=|o:&Racer|o.p.len()-o.hp*0.025-if o.shield>0{4.}else{0.};score(a).total_cmp(&score(b))});
+ let nearby_help=ally.is_some_and(|(j,a)|self.needs_help(j)&&(a.p-c.p).len()<12.);
+ let mut candidates:Vec<(usize,u8,f32)>=self.cars.iter().enumerate().filter(|(_,o)|o.team==c.team&&o.outside&&o.stun==0&&o.hp>35.&&(matches!(o.role,Role::Ares|Role::Titan)||emergency)).map(|(j,o)|(j,if matches!(o.role,Role::Ares|Role::Titan){0}else{1},team_intercept_target.map(|e|(o.p-e.p).len()).unwrap_or(1000.))).collect();
+ candidates.sort_by(|a,b|a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)));
+ let max_interceptors=if emergency&&!nearby_help{2}else{1};
+ let intercept_rank=candidates.iter().take(max_interceptors).position(|(j,_,_)|*j==i);
+ let eligible=intercept_rank.is_some();
+ if eligible&&counts[c.team]>=2&&(emergency||!nearby_help){
+  if let Some(e)=team_intercept_target{
    let dist=(e.p-c.p).len();if dist<(if emergency{24.}else{15.}){
     let er=e.p.unit();let outer=(c.p-e.p).dot(er)>1.8;let hit=(e.p-c.p).unit();
     let goal=Self::intercept_point(e.p);let tangent=V::new(-er.z,er.x);
-    let side=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};
+    let side_base=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};
+    let side=if intercept_rank==Some(0){side_base}else{-side_base};
     let approach=if !outer&&dist<6.{goal+tangent*5.*side}else{goal};
     aim=if outer&&dist<7.5&&hit.dot(er)< -0.35{hit}else{(approach-c.p-c.v*0.25).unit()};
     tow=false;hostile=false;turret_target=Some(hit);
@@ -177,6 +184,7 @@ impl World{
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
 #[test]fn intercept_targets_outer_shoulder_with_boundary_margin(){let e=V::new(SAFE+1.,0.);let p=World::intercept_point(e);assert!(p.x>e.x+3.);assert!(p.len()<=LIMIT-0.79);let e=V::new(0.,LIMIT-0.1);let p=World::intercept_point(e);assert!(p.len()<=LIMIT-0.79);}
+#[test]fn emergency_breakout_elects_two_outer_interceptors(){let mut w=world();w.cars[0].p=V::new(45.,0.);w.cars[2].p=V::new(45.,2.);w.cars[5].p=V::new(39.5,0.);w.cars[6].p=V::new(39.5,3.);w.cars[7].p=V::new(39.5,-3.);w.cars[8].p=V::new(37.5,6.);for i in 5..9{w.cars[i].outside=true;}w.cars[0].outside=true;w.cars[2].outside=true;assert_eq!(w.counts(),[2,4]);let a=w.bot(0);let b=w.bot(2);assert!(a.drive.dot(w.cars[0].p.unit())< -0.2);assert!(b.drive.dot(w.cars[2].p.unit())< -0.2);}
 #[test]fn bots_use_consumables_for_stun_slope_team_and_threat(){let mut w=world();w.cars[0].stun=30;w.cars[0].supplies[1]=1;assert!(w.bot(0).extra[1]);w.cars[0].stun=0;w.cars[0].p=V::new(27.,0.);w.cars[0].v=V::default();w.cars[0].supplies[0]=1;w.cars[0].supplies[1]=0;assert!(w.bot(0).extra[0]);w.cars[0].p=V::default();w.cars[0].supplies[0]=0;w.cars[0].supplies[2]=1;w.cars[1].p=V::new(4.,0.);w.cars[1].energy=0.;let share=w.bot(0);assert!(share.extra[2]);assert_eq!(share.target,Some(1));w.cars[0].supplies[2]=0;w.cars[0].supplies[3]=1;w.cars[5].p=V::new(4.,0.);assert!(w.bot(0).extra[3]);}
 #[test]fn valid_upgrade_grants_once_invalid_keeps_offer(){let mut w=world();let c=&mut w.cars[0];c.choices=vec![Upgrade::Engine];let before=c.deck.points;World::apply_upgrade(c,Some(9));assert_eq!(c.choices,vec![Upgrade::Engine]);assert_eq!(c.deck.points,before);World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);assert_eq!(c.ranks[0],1);assert!(c.choices.is_empty());World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);}
 #[test]fn individual_escape_not_win(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,None);}
