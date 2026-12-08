@@ -9,6 +9,7 @@ fn main(){
   if w.tick>=60*50&&w.result.is_none(){shots.entry("contest".to_string()).or_insert_with(||w.clone());}
   if w.tick>=60*118&&w.result.is_none(){shots.entry("perimeter".to_string()).or_insert_with(||w.clone());}
   if !shots.contains_key("boost")&&w.cars.iter().any(|c|c.cd[0]>310&&c.v.len()>4.){shots.insert("boost".to_string(),w.clone());}
+  if !shots.contains_key("impact")&&w.cars.iter().any(|c|c.last_hit>0&&w.tick.saturating_sub(c.last_hit)<24){shots.insert("impact".to_string(),w.clone());}
   if !w.cars[0].choices.is_empty()&&w.result.is_none(){shots.entry("upgrade".to_string()).or_insert_with(||w.clone());}
   if w.rescues>0&&w.result.is_none()&&w.counts().iter().sum::<usize>()>0{shots.entry("rescue".to_string()).or_insert_with(||w.clone());}
   if w.result.is_some(){shots.insert("result".to_string(),w.clone());break;}
