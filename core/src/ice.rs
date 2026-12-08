@@ -77,8 +77,38 @@ impl World{
  }
  let (swap,forge,fuse)=if self.tick%15==i as u32{c.deck.bot_edit(c.role)}else{(None,None,None)};let support_aim=ally.and_then(|(j,a)|if c.deck.slots.iter().any(|s|s.card==deck::Card::Rescue&&s.cd<60)&&c.p.len()>a.p.len()+2.&&(c.p-a.p).dot(a.p.unit())>0.5&&(a.p-c.p).len()<12.&&(self.needs_help(j)||a.energy<42.){Some((a.p-c.p).unit())}else{None});Input{drive:aim,boost,ram:false,shield:threat,tow,tow_enemy:hostile,target:None,ping:false,extra:[false;4],aim:support_aim.or_else(||self.cars.iter().filter(|o|o.team!=c.team).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())).map(|o|(o.p-c.p).unit())),swap,forge,fuse,repair:c.hp<48.&&c.stun==0,nitro:!c.outside&&r>R*0.5&&c.energy<29.&&c.v.dot(radial)>1.5,choice:if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::EquipCannon|Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::EquipRelay|Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::EquipRescue|Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))}}
  }
+ // Apply exactly one valid pending choice. Keep progression independent of physics.
+ fn apply_upgrade(c:&mut Racer,choice:Option<usize>){
+  let Some(u)=choice.and_then(|k|c.choices.get(k).copied()) else{return;};
+  let before=c.upgrades;
+  match u {
+   Upgrade::EquipCannon=>{c.deck.acquire(deck::Card::Cannon);c.upgrades+=1;},
+   Upgrade::EquipRescue=>{c.deck.acquire(deck::Card::Rescue);c.upgrades+=1;},
+   Upgrade::EquipRelay=>{c.deck.acquire(deck::Card::Relay);c.upgrades+=1;},
+   Upgrade::Bumper=>{c.weapon=Weapon::Bumper;c.deck.acquire(deck::Card::Scatter);c.upgrades+=1;},
+   Upgrade::Pulse=>{c.weapon=Weapon::Pulse;c.deck.acquire(deck::Card::Rail);c.upgrades+=1;},
+   Upgrade::Hook=>{c.weapon=Weapon::Hook;c.deck.acquire(deck::Card::Magnet);c.upgrades+=1;},
+   Upgrade::Composite=>{c.armor=Armor::Composite;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},
+   Upgrade::Anchor=>{c.armor=Armor::Anchor;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},
+   Upgrade::Reactive=>{c.armor=Armor::Reactive;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},
+   _=>{
+    if c.ranks[u.index()]<3{
+     c.ranks[u.index()]+=1;
+     c.upgrades+=1;
+     if c.upgrades==1{c.deck.acquire(deck::Card::Relay);}
+     else if c.upgrades==7{c.deck.acquire(deck::Card::Scatter);}
+    }
+   }
+  }
+  if c.upgrades>before{c.deck.grant();}
+  c.choices.clear();
+ }
  pub fn step(&mut self,inputs:[Input;10]){if self.result.is_some(){return;}self.tick+=1;let overtime=(self.tick.saturating_sub(60*100)as f32/(60.*80.)).min(3.);
- for i in 0..10{let a=inputs[i];let c=&mut self.cars[i];if let Some(k)=a.choice{if let Some(u)=c.choices.get(k).copied(){let before=c.upgrades;match u{Upgrade::EquipCannon=>{c.deck.acquire(deck::Card::Cannon);c.upgrades+=1;},Upgrade::EquipRescue=>{c.deck.acquire(deck::Card::Rescue);c.upgrades+=1;},Upgrade::EquipRelay=>{c.deck.acquire(deck::Card::Relay);c.upgrades+=1;},Upgrade::Bumper=>{c.weapon=Weapon::Bumper;c.deck.acquire(deck::Card::Scatter);c.upgrades+=1;},Upgrade::Pulse=>{c.weapon=Weapon::Pulse;c.deck.acquire(deck::Card::Rail);c.upgrades+=1;},Upgrade::Hook=>{c.weapon=Weapon::Hook;c.deck.acquire(deck::Card::Magnet);c.upgrades+=1;},Upgrade::Composite=>{c.armor=Armor::Composite;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},Upgrade::Anchor=>{c.armor=Armor::Anchor;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},Upgrade::Reactive=>{c.armor=Armor::Reactive;c.deck.acquire(deck::Card::Plating);c.upgrades+=1;},_=>{if c.ranks[u.index()]<3{c.ranks[u.index()]+=1;c.upgrades+=1;if c.upgrades==1{c.deck.acquire(deck::Card::Relay);}else if c.upgrades==7{c.deck.acquire(deck::Card::Scatter);}}}}if c.upgrades>before{c.deck.grant();}}c.choices.clear();}}
+ for i in 0..10 {
+  let a=inputs[i];
+  let c=&mut self.cars[i];
+  Self::apply_upgrade(c,a.choice);
+
  for cd in &mut c.cd{*cd=cd.saturating_sub(1);}c.shield=c.shield.saturating_sub(1);let recovering=c.stun==1;c.stun=c.stun.saturating_sub(1);if recovering{c.hp=65.;}c.ram_window=c.ram_window.saturating_sub(1);c.item_cd=c.item_cd.saturating_sub(1);c.grip_ticks=c.grip_ticks.saturating_sub(1);c.smoke_ticks=c.smoke_ticks.saturating_sub(1);if a.ping&&self.tick>=c.ping_until{c.ping_until=self.tick+300;}if a.extra[1]&&c.supplies[1]>0&&c.item_cd==0&&c.stun>0{c.supplies[1]-=1;c.stun=0;c.hp=c.hp.max(50.);c.item_cd=300;self.items_used+=1;}c.energy=(c.energy+DT*if c.outside{3.}else{4.5+2.0*overtime}).min(c.capacity());if c.stun==0&&c.item_cd==0{if a.repair&&c.repair>0&&c.hp<100.{c.repair-=1;c.hp=(c.hp+35.).min(100.);c.item_cd=300;self.items_used+=1;}else if a.nitro&&c.nitro>0&&c.energy<c.capacity()-5.{c.nitro-=1;c.energy=(c.energy+35.).min(c.capacity());c.item_cd=300;self.items_used+=1;}else if a.extra[0]&&c.supplies[0]>0{c.supplies[0]-=1;c.grip_ticks=240;c.item_cd=300;self.items_used+=1;}else if a.extra[3]&&c.supplies[3]>0{c.supplies[3]-=1;c.smoke_ticks=180;c.item_cd=300;self.items_used+=1;}}
  let d=if c.stun==0&&a.drive.x.is_finite()&&a.drive.z.is_finite(){a.drive.cap(1.)}else{V::default()};if d.len()>0.05{let current=c.heading.z.atan2(c.heading.x);let target=d.z.atan2(d.x);let turn=(target-current+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=current+turn.clamp(-0.075,0.075);c.heading=V::new(angle.cos(),angle.sin());}
  let(_,power,max)=c.role.stats();let g=gradient(c.p);let metric=1.+g.dot(g);let lateral=c.v-c.heading*c.v.dot(c.heading);
@@ -114,6 +144,7 @@ impl World{
  pub fn bot_step(&mut self){let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
+#[test]fn valid_upgrade_grants_once_invalid_keeps_offer(){let mut w=world();let c=&mut w.cars[0];c.choices=vec![Upgrade::Engine];let before=c.deck.points;World::apply_upgrade(c,Some(9));assert_eq!(c.choices,vec![Upgrade::Engine]);assert_eq!(c.deck.points,before);World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);assert_eq!(c.ranks[0],1);assert!(c.choices.is_empty());World::apply_upgrade(c,Some(0));assert_eq!(c.deck.points,before+1);}
 #[test]fn individual_escape_not_win(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,None);}
 #[test]fn all_five_same_team_required(){let mut w=world();for i in 0..4{w.cars[i].p=V::new(SAFE+1.,0.);}w.cars[5].p=V::new(-SAFE-1.,0.);w.resolve();assert_eq!(w.counts(),[4,1]);assert_eq!(w.result,None);w.cars[4].p=V::new(SAFE+1.,0.);w.resolve();assert_eq!(w.result,Some(Result::Blue));}
 #[test]fn return_revokes_escape(){let mut w=world();w.cars[0].p=V::new(SAFE+1.,0.);w.resolve();w.cars[0].p=V::new(R-1.,0.);w.resolve();assert_eq!(w.counts(),[0,0]);assert_eq!(w.cars[0].returns,1);}
