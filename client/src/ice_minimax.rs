@@ -31,7 +31,7 @@ impl MiniMaxBrain{
    .unwrap_or_else(||if legacy_key.is_some(){"MiniMax-M3".into()}else{"custom-model".into()});
   let(reply_tx,reply_rx)=mpsc::channel();let(requests,worker_rx)=mpsc::sync_channel::<Value>(1);
   let mut status="LOCAL TEAM AI / EXTERNAL KEY NOT SET".to_owned();
-  let active=if let(Some(key),Some(base))=(key,base){
+  let has_key=key.is_some();let active=if let(Some(key),Some(base))=(key,base){
    let model_for_thread=model.clone();
    let spawned=std::thread::Builder::new().name("duche-external-ai".into()).spawn(move||{
     let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(8)).build();
@@ -43,7 +43,7 @@ impl MiniMaxBrain{
     }
    });
    if spawned.is_ok(){status=format!("{} / CONNECTING",model);Some(requests)}else{status="AI WORKER START FAILED / LOCAL AI".into();None}
-  }else{if key.is_some(){status="AI BASE URL REQUIRED / LOCAL AI".into();}None};
+  }else{if has_key{status="AI BASE URL REQUIRED / LOCAL AI".into();}None};
   Self{requests:active,replies:Mutex::new(reply_rx),directives:[Directive::default();10],status,model,last_request_tick:0,pending:false}
  }
  pub fn directive(&self)->Directive{self.directives[5]}
