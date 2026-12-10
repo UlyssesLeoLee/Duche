@@ -174,6 +174,47 @@ fn start_mcp(lobby:Shared)->io::Result<String>{
  Ok(address.to_string())
 }
 
+
+#[cfg(test)]
+mod agent_bridge_tests{
+ use super::*;
+ fn test_lobby()->Shared{Arc::new(Mutex::new(Lobby{next:0,rooms:BTreeMap::new(),book:ice_rank::Book::default(),path:std::path::PathBuf::new()}))}
+ #[test]fn mcp_initialize_and_tool_catalog_are_advertised(){
+  let lobby=test_lobby();
+  let initialized=mcp_rpc(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}),&lobby);
+  assert_eq!(initialized["result"]["protocolVersion"],MCP_VERSION);
+  assert!(initialized["result"]["capabilities"]["tools"].is_object());
+  let catalog=mcp_rpc(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),&lobby);
+  let names=catalog["result"]["tools"].as_array().unwrap().iter().filter_map(|tool|tool["name"].as_str()).collect::<Vec<_>>();
+  assert!(names.contains(&"duche.list_rooms"));
+  assert!(names.contains(&"duche.observe_match"));
+  assert!(names.contains(&"duche.get_agent_status"));
+  assert!(names.contains(&"duche.submit_directives"));
+ }
+ #[test]fn mcp_directives_cannot_override_humans_and_expire(){
+  let lobby=test_lobby();
+  {
+   let mut state=lobby.lock().unwrap();
+   let mut room=Room::new(11,false);room.started=true;
+   room.seats[0].connected=true;room.seats[0].last=Some(Instant::now());
+   state.rooms.insert(7,room);
+  }
+  let human=json!({"room_id":7,"ttl_seconds":5,"agents":[{"slot":0,"plan":"attack","aggression":0.8,"target_slot":5}]});
+  assert!(mcp_call(&lobby,"duche.submit_directives",&human).is_err());
+  let bots=json!({"room_id":7,"ttl_seconds":5,"agents":[{"slot":1,"plan":"rescue","aggression":0.8,"target_slot":2}]});
+  let accepted=mcp_call(&lobby,"duche.submit_directives",&bots).unwrap();
+  assert_eq!(accepted["accepted_slots"],json!([1]));
+  let state=lobby.lock().unwrap();let directive=state.rooms[&7].manual_directives[1].unwrap();
+  assert_eq!(directive.directive.plan,3);
+  assert_eq!(directive.expires_tick,300);
+ }
+ #[test]fn server_tick_keeps_native_simulation_running_without_external_provider(){
+  let mut room=Room::new(13,false);room.started=true;
+  room.tick();
+  assert_eq!(room.world.tick,1);
+ }
+}
+
 fn main()->io::Result<()>{
  let addr=std::env::args().nth(1).unwrap_or_else(||"127.0.0.1:7411".into());let listener=TcpListener::bind(&addr)?;if !listener.local_addr()?.ip().is_loopback()&&std::env::var("DUCHE_TRUSTED_NETWORK").as_deref()!=Ok("1"){return Err(io::Error::other("plain TCP is restricted to loopback; use a trusted tunnel"));}let path=std::env::var_os("DUCHE_RANK_DB").map(std::path::PathBuf::from).unwrap_or_else(||"duche-accounts.json".into());let book=ice_rank::Book::load(&path)?;let lobby=Arc::new(Mutex::new(Lobby{next:0,rooms:BTreeMap::new(),book,path}));match start_mcp(lobby.clone()){Ok(address)=>println!("MCP_AGENT_BRIDGE_LISTEN {address}/mcp"),Err(error)=>eprintln!("MCP_AGENT_BRIDGE_UNAVAILABLE {error}")};let sim=lobby.clone();std::thread::spawn(move||{let dt=Duration::from_nanos(16_666_667);let mut next=Instant::now();loop{next+=dt;{let mut l=sim.lock().unwrap();let Lobby{rooms,book,path,..}=&mut *l;for r in rooms.values_mut(){if !r.started{for s in &mut r.seats{if !s.connected&&s.last.is_some_and(|t|t.elapsed()>RESUME){*s=Seat::default();}}}r.tick();if r.ranked&&!r.rated{if let Some(result)=r.world.result{let ids=std::array::from_fn(|i|r.seats[i].account.clone());match book.settle(&ids,result,path){Ok(())=>r.rated=true,Err(e)=>{eprintln!("rank persistence failed: {e}");r.rated=true;}}}}}l.rooms.retain(|_,r|!r.ended.is_some_and(|t|t.elapsed()>RESUME)&&!(r.humans()==0&&r.born.elapsed()>Duration::from_secs(600)));}let now=Instant::now();if next>now{std::thread::sleep(next-now);}else if now.duration_since(next)>dt*4{next=now;}}});println!("ICE_AUTHORITY_LISTEN {}",listener.local_addr()?);
  let active=Arc::new(AtomicUsize::new(0));for socket in listener.incoming(){let s=socket?;if active.fetch_add(1,Ordering::AcqRel)>=128{active.fetch_sub(1,Ordering::AcqRel);continue;}let l=lobby.clone();let count=active.clone();std::thread::spawn(move||{let _=session(s,l);count.fetch_sub(1,Ordering::AcqRel);});}Ok(())
