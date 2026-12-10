@@ -1,7 +1,7 @@
 name: Bevy 0.20 build and real render
 on:
   push:
-    branches: [bevy-0.20, main]
+    branches: [bevy-0.20, agent-bridge-server-authority, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +34,8 @@ jobs:
         run: cargo test -p nemesis-core
       - name: Test ten real TCP clients, room isolation and reconnect
         run: cargo test -p nemesis-server --bin ice-server --test ice_network
+      - name: Test server Agent and MCP contracts
+        run: cargo test -p nemesis-server --bin ice-server
       - name: Compile Bevy client and server
         run: |
           set -o pipefail
