@@ -17,7 +17,7 @@ impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ar
  fn bot_slots(&self)->[bool;10]{let now=Instant::now();std::array::from_fn(|i|{let s=&self.seats[i];!(s.connected&&s.last.is_some_and(|t|now.duration_since(t)<Duration::from_secs(2)))})}
  fn tick(&mut self){if !self.started{self.started=self.humans()==10||(!self.ranked&&self.born.elapsed()>=WAIT);if !self.started{return;}}if self.world.result.is_some(){if self.ended.is_none(){self.ended=Some(Instant::now());}return;}
  let bot_slots=self.bot_slots();self.agent.update(&self.world,&bot_slots);
- let directives=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agent.directive_for(i,self.world.tick))});
+ let directives:[Option<Directive>;10]=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agent.directive_for(i,self.world.tick))});
  let world=&self.world;let seats=&mut self.seats;let inputs=std::array::from_fn(|i|{if bot_slots[i]{if let Some(d)=directives[i]{world.bot_directed(i,d.plan,d.aggression,d.target)}else{world.bot(i)}}else{let s=&mut seats[i];let a=s.pending;s.pending=Input{drive:a.drive,aim:a.aim,..Default::default()};a}});self.world.step(inputs);}
 }
 struct Lobby{next:u64,rooms:BTreeMap<u64,Room>,book:ice_rank::Book,path:std::path::PathBuf}
