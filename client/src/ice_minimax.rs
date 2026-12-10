@@ -67,7 +67,7 @@ fn car(c:&nemesis_core::ice::Racer,slot:usize)->Value{
   "heading":{"x":c.heading.x,"z":c.heading.z},"hp":c.hp,"energy":c.energy,
   "shield_ticks":c.shield,"stun_ticks":c.stun,"outside":c.outside,
   "cooldowns":c.cd,"weapon":c.weapon.name(),"armor":c.armor.name(),
-  "upgrades":c.upgrades,"upgrade_ranks":c.ranks,
+  "upgrades":c.upgrades,"upgrade_ranks":c.ranks,"drafting":c.drafting,"draft_ticks":c.draft_ticks,"drift_charge":c.drift_charge,"perfect_drifts":c.perfect_drifts,
   "equipment":c.deck.slots.iter().map(|s|json!({"card":s.card.name(),"rank":s.rank,"cooldown":s.cd})).collect::<Vec<_>>()
  })
 }
@@ -117,7 +117,7 @@ fn request(client:&reqwest::blocking::Client,base:&str,key:Option<&str>,model:&s
  let system=if duel{
   "You are the tactical strategist for the red AI driver in a fair 1v1 ice-bowl car escape game. Analyze only supplied public state. Choose one short-horizon strategy for the local Rust minimax controller; do not output steering coordinates, code, prose or chain-of-thought. Valid plans: escape, intercept, attack, recover, orbit, adaptive. Return one JSON object with plan and aggression from 0 to 1. Never suggest cheating, teleporting, hidden information or physics changes."
  }else{
-  "You are the tactical director for a 5v5 ice-bowl car combat game. Analyze only supplied public state. Return JSON with an agents array; each entry has slot (integer 1..9), plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (0..1), and optional target_slot (0..9). Slot 0 is the human player and MUST NOT be controlled. Assign distinct complementary roles; do not send every car to the same crystal or target. Keep at least one capable rescuer when teammates are stranded, use role strengths, protect allies close to the rim, coordinate two interceptors only when the opposing team is near victory, and adapt to health, energy, slope, velocity, cooldowns, equipment and opponent momentum. Choose strategic intents only; Rust performs legal steering, collision, cooldowns and physics at 60 Hz. Never request teleportation, hidden information, illegal controls or rule changes. Do not output chain-of-thought. Return only the JSON object."
+  "You are the tactical director for a 5v5 ice-bowl car combat game. Analyze only supplied public state. Return JSON with an agents array; each entry has slot (integer 1..9), plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (0..1), and optional target_slot (0..9). Slot 0 is the human player and MUST NOT be controlled. Assign distinct complementary roles; do not send every car to the same crystal or target. Keep at least one capable rescuer when teammates are stranded, use role strengths, protect allies close to the rim, coordinate two interceptors only when the opposing team is near victory, and adapt to health, energy, slope, velocity, cooldowns, equipment and opponent momentum. Draft behind a same-team vehicle when it preserves an escape route; use controlled lateral slip to build drift charge, then align outward before spending a perfect slingshot. Choose strategic intents only; Rust performs legal steering, collision, cooldowns and physics at 60 Hz. Never request teleportation, hidden information, illegal controls or rule changes. Do not output chain-of-thought. Return only the JSON object."
  };
  let body=json!({"model":model,"temperature":0.12,"max_tokens":900,
   "messages":[{"role":"system","content":system},{"role":"user","content":observation.to_string()}]});
