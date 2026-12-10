@@ -211,6 +211,21 @@ impl World{
   let plan_bias=match plan{0=>ar*0.14+av*0.45,1=>-hv*1.25+pressure,2=>-hv*1.9+pressure*1.6,3=>ai.hp*0.10-if distance<5.0{1.5}else{0.},4=>if (7.0..15.0).contains(&distance){1.0}else{-0.5},_=>adaptive};
   radial+momentum+durability+progression+plan_bias
  }
+ pub fn bot_directed(&self,i:usize,plan:u8,aggression:f32,focus:Option<usize>)->Input{
+  if i>=self.cars.len(){return Input::default();}
+  if self.duel{return self.bot(i);}
+  let mut out=self.bot(i);let c=&self.cars[i];let pressure=aggression.clamp(0.,1.);
+  let selected=focus.filter(|j|*j<self.cars.len()&&*j!=i);
+  match plan{
+   0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();out.drive=(radial*0.82+momentum*0.18).unit();out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.);}},
+   1|6=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team&&self.cars[*j].outside).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team&&e.outside&&e.p.len()<LIMIT-1.).max_by(|(_,a),(_,b)|(a.p.len()-a.hp*0.02).total_cmp(&(b.p.len()-b.hp*0.02))).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let goal=Self::intercept_point(e.p);let radial=e.p.unit();let hit=delta.unit();let tangent=V::new(-radial.z,radial.x);let flank=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};let approach=if distance<6.{goal+tangent*(4.0*flank)}else{goal};out.drive=(approach-c.p-c.v*0.22).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=distance<12.+2.*c.ranks[7]as f32&&pressure>0.28;out.boost=out.boost||(distance<8.&&distance>3.2&&c.heading.dot(hit)>0.78&&pressure>0.55&&c.energy>40.);}},
+   2=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team).min_by(|(_,a),(_,b)|{let score=|e:&Racer|(e.p-c.p).len()-e.p.len().min(SAFE)*0.035+e.hp*0.015+if e.shield>0{3.0}else{0.};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let hit=delta.unit();out.drive=(e.p-c.p-e.v*0.18).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=e.outside&&distance<12.+2.*c.ranks[7]as f32&&pressure>0.32;out.shield=out.shield||(distance<7.5&&pressure>0.45&&c.cd[2]==0&&c.energy>=18.);out.boost=out.boost||(distance>4.&&distance<11.&&c.heading.dot(hit)>0.76&&pressure>0.62&&c.energy>40.);}},
+   3=>{let ally=selected.filter(|j|self.cars[*j].team==c.team&&self.needs_help(*j)).or_else(||self.cars.iter().enumerate().filter(|(j,a)|*j!=i&&a.team==c.team&&self.needs_help(*j)).max_by(|(_,a),(_,b)|{let score=|x:&Racer|if x.stun>0{100.+x.p.len()}else{100.-x.hp+x.p.len()*0.4};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=ally{let a=&self.cars[j];let distance=(a.p-c.p).len();out.target=Some(j);out.tow_enemy=false;if c.outside&&!a.outside{out.tow=distance<16.&&pressure>0.2;}else if !c.outside&&!a.outside{out.drive=(a.p-c.p-c.v*0.12).unit();}if c.p.len()>a.p.len()+2.&&distance<9.5{out.aim=Some((a.p-c.p).unit());}}},
+   4=>{if !c.outside&&c.upgrades<2{if let Some(o)=self.orbs.iter().filter(|o|o.ready<=self.tick&&o.p.len()<R*0.76).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())){out.drive=(o.p-c.p-c.v*0.35).unit();out.boost=false;out.tow=false;out.tow_enemy=false;}}},
+   _=>{}
+  }
+  out.drive=out.drive.cap(1.);out
+ }
  pub fn bot_duel(&self,plan:u8,aggression:f32)->Input{
   if !self.duel{return self.bot(5);}
   let ai=self.duel_candidates(5,0,aggression);let human=self.duel_candidates(0,5,0.85);let mut best=f32::NEG_INFINITY;let mut chosen=ai[0];
