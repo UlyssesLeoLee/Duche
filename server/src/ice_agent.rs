@@ -457,6 +457,9 @@ mod tests {
             reader.read_exact(&mut body).unwrap();
             let parsed: Value = serde_json::from_slice(&body).unwrap();
             assert_eq!(parsed["model"], "test-agent");
+            let user_payload: Value = serde_json::from_str(parsed["messages"][1]["content"].as_str().unwrap()).unwrap();
+            assert_eq!(user_payload["controlling_team"], 0);
+            assert_eq!(user_payload["controllable_slots"], json!([2, 7]));
             let content = r#"{"agents":[{"slot":2,"plan":"rescue","aggression":0.8},{"slot":7,"plan":"intercept","aggression":0.7}]}"#;
             let payload = serde_json::to_vec(&json!({"choices":[{"message":{"content":content}}]})).unwrap();
             write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", payload.len()).unwrap();
