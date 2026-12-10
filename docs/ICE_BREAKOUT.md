@@ -135,3 +135,14 @@ The server now exposes a stateless MCP JSON-RPC HTTP endpoint at http://127.0.0.
 Configuration: DUCHE_AI_BASE_URL, DUCHE_AI_API_KEY, DUCHE_AI_MODEL, DUCHE_AI_INTERVAL_SECS, DUCHE_MCP_BIND, DUCHE_MCP_API_KEY, and DUCHE_MCP_ENABLED. Legacy MINIMAX_* variables remain compatible for the outbound Agent. See docs/AI_AGENT_BRIDGE.md for the complete protocol, schemas, setup and security contract.
 
 CI now runs server Agent contract tests, MCP schema/contract checks, the existing TCP multiplayer suite and the full workspace build on this feature branch. Mock endpoint tests do not claim live provider credentials, external MCP host compatibility or a production TLS tunnel have been verified.
+
+
+## V2.18 — Drift mastery, convoy drafting and match accolades
+
+Ice Breakout now has a skill-based driving loop layered on the existing analytic bowl physics. Controlled lateral slip builds a bounded drift charge; releasing Boost at 82% or higher triggers a perfect slingshot with a larger impulse, a modest cooldown reduction, a small energy refund and a short gold burst ring. The speed cap is raised briefly during the release so the earned impulse is not immediately erased. Phantom charges slightly faster; Titan charges slightly slower. The mechanic never changes damage, collision permission or the five-out victory condition.
+
+A teammate can create a drafting corridor for a follower who is 3.2–8m behind, aligned in heading and velocity, and moving at a similar forward speed. Drafting adds 0.75 energy per second and increases drift-charge gain by 20%; it provides no damage or shield bonus and stops outside the bowl. This creates a deliberate team choice: stay in convoy to prepare a slingshot, or break formation to contest crystals, rescue or intercept.
+
+The Ice HUD now includes a fourth mastery meter, live DRAFT/DRIFT/PERFECT READY status, a visible slingshot trail/ring and a result-panel MVP contribution report. MVP weights confirmed boundary pushes/knock-ins and support above raw weapon hits. New serde-defaulted Racer fields preserve compatibility with older serialized match states. Both local and server-hosted Agent observations expose drafting and drift state; native AI is taught to prepare and release drift when outward alignment is safe.
+
+Verification additions: seven core tests for drafting geometry and team eligibility, drift thresholds, perfect release reward, AI release timing, MVP attribution and old-state deserialization; the 50-match AI audit now reports actual drafting ticks and perfect slingshots and captures a perfect-release replay. docs/DRIFT_AND_DRAFT.md records exact rules and tuning. These are design targets, not a balance claim: full CI, 50-match telemetry, 288 paired build comparisons, render inspection and human controller testing must pass before release.
