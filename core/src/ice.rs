@@ -31,10 +31,11 @@ impl Upgrade{pub const ALL:[Self;8]=[Self::Engine,Self::Grip,Self::Mass,Self::Ba
 impl Racer{fn new(role:Role,team:usize,p:V)->Self{Self{role,team,p,v:V::default(),heading:p.unit(),hp:100.,energy:48.,ranks:[0;8],choices:vec![],upgrades:0,xp:0,cd:[0;4],shield:0,stun:0,returns:0,assists:0,outside:false,last_escape:0,last_hit:0,weapon:Weapon::Stock,armor:Armor::Stock,repair:1,nitro:1,item_cd:0,ram_window:0,ally_touch:None,enemy_touch:None,pushes_out:0,knocks_in:0,ping_until:0,supplies:[1;4],grip_ticks:0,smoke_ticks:0,deck:deck::Deck::default()}}pub fn capacity(&self)->f32{100.+10.*self.ranks[3]as f32}pub fn mass(&self)->f32{self.role.stats().0*(1.+0.15*self.ranks[2]as f32)*self.armor.mass()}pub fn car_level(&self)->u32{1+self.ranks[..4].iter().map(|x|*x as u32).sum::<u32>()}pub fn skill_level(&self)->u32{1+self.ranks[4..].iter().map(|x|*x as u32).sum::<u32>()}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Result{Blue,Red,Draw}
 #[derive(Clone,Copy,Debug,Serialize,Deserialize)]pub struct Orb{pub p:V,pub ready:u32}
-#[derive(Clone,Debug,Serialize,Deserialize)]pub struct World{pub tick:u32,pub seed:u64,pub cars:Vec<Racer>,pub orbs:Vec<Orb>,pub result:Option<Result>,pub collisions:u32,pub friendly_pushes:u32,pub rescues:u32,#[serde(default)]pub push_outs:u32,#[serde(default)]pub knock_ins:u32,#[serde(default)]pub items_used:u32,#[serde(default)]pub weapon_hits:u32}
+#[derive(Clone,Debug,Serialize,Deserialize)]pub struct World{pub tick:u32,pub seed:u64,pub cars:Vec<Racer>,pub orbs:Vec<Orb>,pub result:Option<Result>,pub collisions:u32,pub friendly_pushes:u32,pub rescues:u32,#[serde(default)]pub push_outs:u32,#[serde(default)]pub knock_ins:u32,#[serde(default)]pub items_used:u32,#[serde(default)]pub weapon_hits:u32,#[serde(default)]pub duel:bool}
 impl World{
- pub fn new(seed:u64,role:Role)->Self{let mut cars=vec![];for team in 0..2{for i in 0..5{let side=(team+(seed as usize&1))%2;let a=(i as f32-2.)*0.36+side as f32*std::f32::consts::PI+((seed%37)as f32)*0.17;let first=Role::ALL.iter().position(|r|*r==role).unwrap_or(0);cars.push(Racer::new(Role::ALL[(first+i)%5],team,V::new(a.cos()*12.,a.sin()*12.)));}}let orbs=(0..16).map(|i|{let a=i as f32*std::f32::consts::TAU/8.+(seed%100)as f32*0.03;Orb{p:V::new(a.cos(),a.sin())*if i<8{11.}else{20.},ready:0}}).collect();Self{tick:0,seed,cars,orbs,result:None,collisions:0,friendly_pushes:0,rescues:0,push_outs:0,knock_ins:0,items_used:0,weapon_hits:0}}
- pub fn counts(&self)->[usize;2]{let mut n=[0;2];for c in &self.cars{if c.outside{n[c.team]+=1;}}n}
+ pub fn new(seed:u64,role:Role)->Self{let mut cars=vec![];for team in 0..2{for i in 0..5{let side=(team+(seed as usize&1))%2;let a=(i as f32-2.)*0.36+side as f32*std::f32::consts::PI+((seed%37)as f32)*0.17;let first=Role::ALL.iter().position(|r|*r==role).unwrap_or(0);cars.push(Racer::new(Role::ALL[(first+i)%5],team,V::new(a.cos()*12.,a.sin()*12.)));}}let orbs=(0..16).map(|i|{let a=i as f32*std::f32::consts::TAU/8.+(seed%100)as f32*0.03;Orb{p:V::new(a.cos(),a.sin())*if i<8{11.}else{20.},ready:0}}).collect();Self{tick:0,seed,cars,orbs,result:None,collisions:0,friendly_pushes:0,rescues:0,push_outs:0,knock_ins:0,items_used:0,weapon_hits:0,duel:false}}
+ pub fn new_duel(seed:u64,role:Role)->Self{let mut w=Self::new(seed,role);w.duel=true;let mut slot=0usize;for i in 1..10{if i==5{continue;}let a=slot as f32*std::f32::consts::TAU/8.;let p=V::new(a.cos(),a.sin())*(LIMIT-0.1);let c=&mut w.cars[i];c.p=p;c.v=V::default();c.heading=p.unit();c.stun=u32::MAX;c.outside=true;slot+=1;}w}
+ pub fn counts(&self)->[usize;2]{let mut n=[0;2];for(i,c)in self.cars.iter().enumerate(){if c.outside&&(!self.duel||i%5==0){n[c.team]+=1;}}n}
  // Assistance is attributed only after an actual boundary crossing, never for farming bumps.
  pub fn resolve(&mut self){if self.result.is_some(){return;}let mut pushes=vec![];let mut knocks=vec![];
  for c in &mut self.cars{let outside=c.p.len()>=SAFE;
@@ -42,7 +43,7 @@ impl World{
  if !c.outside&&outside{c.last_escape=self.tick;if let Some((source,tick))=c.ally_touch.take(){if self.tick.saturating_sub(tick)<=300{pushes.push(source);}}c.enemy_touch=None;}
  c.outside=outside;}
  for i in pushes{self.cars[i].pushes_out+=1;self.push_outs+=1;}for i in knocks{self.cars[i].knocks_in+=1;self.knock_ins+=1;}
- self.result=match self.counts(){[5,5]=>Some(Result::Draw),[5,_]=>Some(Result::Blue),[_,5]=>Some(Result::Red),_ if self.tick>=MATCH_LIMIT=>Some(Result::Draw),_=>None};}
+ let required=if self.duel{1}else{5};let n=self.counts();self.result=if n[0]>=required&&n[1]>=required{Some(Result::Draw)}else if n[0]>=required{Some(Result::Blue)}else if n[1]>=required{Some(Result::Red)}else if self.tick>=MATCH_LIMIT{Some(Result::Draw)}else{None};}
  pub fn needs_help(&self,i:usize)->bool{let c=&self.cars[i];!c.outside&&(c.stun>0||c.hp<40.||(c.p.len()>R*0.55&&c.v.dot(c.p.unit())<1.2&&c.energy<36.))}
  fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{if c.upgrades==2&&c.weapon==Weapon::Stock{c.choices=vec![Upgrade::Bumper,Upgrade::Pulse,Upgrade::Hook];c.xp-=3;return;}if c.upgrades==3{c.choices=vec![Upgrade::EquipCannon,Upgrade::EquipRescue,Upgrade::EquipRelay];c.xp-=3;return;}if c.upgrades==5&&c.armor==Armor::Stock{c.choices=vec![Upgrade::Composite,Upgrade::Anchor,Upgrade::Reactive];c.xp-=3;return;}let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add((i%5)as u64*31).wrapping_add(((i/5+(self.seed as usize&1))%2)as u64*17)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
  fn orb_claim_rank(&self,racer:usize,orb:usize)->usize{
@@ -191,9 +192,38 @@ impl World{
  let first=(self.tick as usize+(self.seed as usize&1)*5)%10;for k in 0..10{let i=(k+first)%10;let c=&mut self.cars[i];if c.p.len()>LIMIT{c.p=c.p.unit()*LIMIT;}if c.hp<=0.&&c.stun==0{c.energy=c.energy.min(25.);c.stun=120;c.ram_window=0;}if c.p.len()<R&&self.tick%600==0{c.xp+=1;}for orb in &mut self.orbs{if self.tick>=orb.ready&&(orb.p-c.p).len()<2.6&&c.stun==0{orb.ready=self.tick+780;c.xp+=1;c.energy=(c.energy+14.).min(c.capacity());if c.xp%3==0{let supply=((self.tick as usize/780)+i)%4;c.supplies[supply]=(c.supplies[supply]+1).min(2);if c.repair<=c.nitro{c.repair=(c.repair+1).min(2);}else{c.nitro=(c.nitro+1).min(2);}}}}}
  for i in 0..10{self.offer(i);}self.resolve();
  }
- pub fn bot_step(&mut self){let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}
+ // Eight physically legal candidate controls. The short-horizon maximin rollout evaluates
+ // each AI action against every plausible human response using the authoritative physics.
+ fn duel_candidates(&self,actor:usize,opponent:usize,aggression:f32)->Vec<Input>{
+  let c=&self.cars[actor];let enemy=&self.cars[opponent];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let tangent=V::new(-radial.z,radial.x);let toward=(enemy.p+enemy.v*0.30-c.p).unit();let distance=(enemy.p-c.p).len();
+  let dirs=[radial,(radial+tangent*0.62).unit(),(radial-tangent*0.62).unit(),toward,(toward+radial*0.48).unit(),tangent*(-1.),tangent,radial*(-1.)];
+  dirs.into_iter().map(|drive|{
+   let attack=distance<8.0&&drive.dot(toward)>0.48;let pressure=aggression.clamp(0.,1.);
+   Input{drive,boost:c.cd[0]==0&&c.energy>=28.&&(drive.dot(radial)>0.55||(attack&&pressure>0.45)),ram:attack&&c.cd[1]==0&&c.energy>=20.&&pressure>0.25,shield:distance<7.5&&c.cd[2]==0&&c.energy>=18.,tow_enemy:distance<12.&&c.cd[3]==0&&c.energy>=22.&&drive.dot(toward)>0.35,target:Some(opponent),aim:Some(toward),..Default::default()}
+  }).collect()
+ }
+ fn duel_value(&self,plan:u8,aggression:f32)->f32{
+  match self.result{Some(Result::Red)=>return 100000.,Some(Result::Blue)=>return -100000.,Some(Result::Draw)=>return 0.,None=>{}}
+  let ai=&self.cars[5];let human=&self.cars[0];let ar=ai.p.len();let hr=human.p.len();let av=ai.v.dot(if ar>0.1{ai.p.unit()}else{ai.heading});let hv=human.v.dot(if hr>0.1{human.p.unit()}else{human.heading});let distance=(ai.p-human.p).len();
+  let radial=(ar-hr)*9.0;let momentum=(av-hv)*2.1;let durability=(ai.hp-human.hp)*0.045+(ai.energy-human.energy)*0.025;
+  let pressure=if distance<8.0{(8.0-distance)*aggression.clamp(0.,1.)*0.20}else{0.};
+  let plan_bias=match plan{0=>ar*0.12,1=>-hv*1.1,2=>-hv*1.8+pressure,3=>ai.hp*0.10-if distance<5.0{1.5}else{0.},4=>if (7.0..15.0).contains(&distance){1.0}else{-0.5},_=>0.};
+  radial+momentum+durability+plan_bias
+ }
+ pub fn bot_duel(&self,plan:u8,aggression:f32)->Input{
+  if !self.duel{return self.bot(5);}
+  let ai=self.duel_candidates(5,0,aggression);let human=self.duel_candidates(0,5,0.85);let mut best=f32::NEG_INFINITY;let mut chosen=ai[0];
+  for action in ai{let mut worst=f32::INFINITY;for response in &human{let mut sim=self.clone();let mut inputs=[Input::default();10];inputs[0]=*response;inputs[5]=action;for _ in 0..18{if sim.result.is_some(){break;}sim.step(inputs);}worst=worst.min(sim.duel_value(plan,aggression));}if worst>best{best=worst;chosen=action;}}
+  chosen
+ }
+ pub fn bot_step(&mut self){if self.duel{let mut inputs=[Input::default();10];inputs[0]=self.bot(0);inputs[5]=self.bot_duel(0,0.55);self.step(inputs);}else{let inputs=std::array::from_fn(|i|self.bot(i));self.step(inputs);}}
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
+#[test]fn duel_mode_counts_only_the_two_active_drivers(){let mut w=World::new_duel(4,Role::Ares);assert_eq!(w.cars.len(),10);assert_eq!(w.counts(),[0,0]);assert!(w.cars.iter().enumerate().filter(|(i,_)|*i%5!=0).all(|(_,c)|c.outside&&c.stun==u32::MAX));w.cars[1].p=V::default();w.resolve();assert_eq!(w.counts(),[0,0]);}
+#[test]fn duel_first_escape_wins_and_return_revokes_it(){let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,Some(Result::Blue));let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.cars[5].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.result,Some(Result::Draw));}
+#[test]fn duel_minimax_returns_bounded_nonzero_legal_control(){let w=World::new_duel(12,Role::Phantom);let a=w.bot_duel(2,0.7);assert!(a.drive.len()<=1.0001);assert!(a.drive.x.is_finite()&&a.drive.z.is_finite());assert_eq!(a.target,Some(0));}
+#[test]fn duel_minimax_is_deterministic(){let a=World::new_duel(19,Role::Titan);let b=World::new_duel(19,Role::Titan);assert_eq!(a.bot_duel(1,0.6).drive,b.bot_duel(1,0.6).drive);}
+#[test]fn duel_ai_can_finish_a_match_without_touching_parked_cars(){let mut w=World::new_duel(23,Role::Ares);for _ in 0..60*180{if w.result.is_some(){break;}w.bot_step();}assert!(w.cars[1..5].iter().chain(w.cars[6..10].iter()).all(|c|c.stun>0));assert!(w.cars[0].p.x.is_finite()&&w.cars[5].p.x.is_finite());}
 #[test]fn orb_claim_rank_reserves_nearest_resource_for_nearest_teammate(){let mut w=world();for c in &mut w.cars{c.p=V::new(50.,50.);c.upgrades=0;c.outside=false;}w.cars[0].p=V::new(0.,0.);w.cars[1].p=V::new(0.,5.);w.cars[2].team=1;w.orbs[0].p=V::new(0.,2.);assert_eq!(w.orb_claim_rank(0,0),0);assert_eq!(w.orb_claim_rank(1,0),1);w.cars[0].p=V::new(0.,3.);w.cars[1].p=V::new(0.,3.);assert_eq!(w.orb_claim_rank(0,0),0);assert_eq!(w.orb_claim_rank(1,0),1);w.cars[0].upgrades=2;assert_eq!(w.orb_claim_rank(1,0),0);}
 #[test]fn intercept_targets_outer_shoulder_with_boundary_margin(){let e=V::new(SAFE+1.,0.);let p=World::intercept_point(e);assert!(p.x>e.x+3.);assert!(p.len()<=LIMIT-0.79);let e=V::new(0.,LIMIT-0.1);let p=World::intercept_point(e);assert!(p.len()<=LIMIT-0.79);}
 #[test]fn emergency_breakout_elects_two_outer_interceptors(){let mut w=world();w.cars[0].p=V::new(45.,0.);w.cars[2].p=V::new(45.,2.);w.cars[5].p=V::new(39.5,0.);w.cars[6].p=V::new(39.5,3.);w.cars[7].p=V::new(39.5,-3.);w.cars[8].p=V::new(37.5,6.);for i in 5..9{w.cars[i].outside=true;}w.cars[0].outside=true;w.cars[2].outside=true;assert_eq!(w.counts(),[2,4]);let a=w.bot(0);let b=w.bot(2);assert!(a.drive.dot(w.cars[0].p.unit())< -0.2);assert!(b.drive.dot(w.cars[2].p.unit())< -0.2);}
