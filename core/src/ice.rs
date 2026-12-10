@@ -234,7 +234,7 @@ impl World{
  }
  if c.stun==0&&a.ram&&c.cd[1]==0&&c.energy>=20.{c.energy-=20.;c.cd[1]=360;c.ram_window=24;c.v=c.v+tangent_impulse(c.p,c.heading,if c.role==Role::Titan{3.5}else{2.4}+1.0*c.ranks[5]as f32);}
  if c.stun==0&&a.shield&&c.cd[2]==0&&c.energy>=18.{c.energy-=18.;c.cd[2]=300;c.shield=90+24*c.ranks[6]as u32+if c.role==Role::Titan{30}else{0}+if c.armor==Armor::Reactive{30}else{0};}
- let speed=surface_speed(c.p,c.v);let cap=max+2.*c.ranks[0]as f32+overtime*3.;if speed>cap{c.v=c.v*(cap/speed);}
+ let speed=surface_speed(c.p,c.v);let cap=max+2.*c.ranks[0]as f32+overtime*3.+if c.perfect_drift_until>self.tick{1.0}else{0.0};if speed>cap{c.v=c.v*(cap/speed);}
 
  }
  deck::step(self,&inputs);
