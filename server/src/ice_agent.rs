@@ -435,6 +435,9 @@ mod tests {
         assert_eq!(value["mode"], "ice_breakout_5v5");
         assert_eq!(value["controllable_slots"], json!([0, 3, 8]));
         assert_eq!(value["cars"].as_array().unwrap().len(), 10);
+        assert!(value["cars"][0].get("drafting").is_some());
+        assert!(value["cars"][0].get("drift_charge").is_some());
+        assert!(value["cars"][0].get("perfect_drifts").is_some());
         assert!(value.get("accounts").is_none());
         assert!(value.get("tokens").is_none());
     }
