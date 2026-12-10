@@ -12,7 +12,7 @@ A vehicle builds drift charge while all of the following are true:
 
 - It is not stunned or outside the bowl.
 - Its surface speed is at least 5 m/s.
-- It is moving forward relative to its chassis at least 2 m/s; reversing or sliding backward cannot farm charge.
+- Its forward velocity magnitude is at least 2 m/s. Reverse momentum can qualify only when meaningful lateral slip is present; straight reversing does not charge drift.
 - Lateral slip is at least 0.28 of total surface speed.
 
 Charge is bounded to 0–1. It rises with slip intensity and decays when the driver straightens, loses speed, is stunned or escapes. This makes repeated steering oscillation at low speed ineffective.

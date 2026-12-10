@@ -95,17 +95,6 @@ impl World{
   }).count()
  }
  pub fn intercept_point(enemy:V)->V{enemy.unit()*(enemy.len()+4.2).min(LIMIT-0.8)}
- fn convoy_aim(&self,i:usize)->Option<V>{
-  let c=self.cars.get(i)?;if c.outside||c.drift_charge>=0.82{return None;}
-  let r=c.p.len();let radial=if r>0.1{c.p.unit()}else{c.heading};
-  let leader=self.cars.iter().enumerate().filter_map(|(j,o)|{
-   if j==i||o.team!=c.team||o.outside||o.stun>0||o.v.dot(o.heading)<3.5||o.p.len()<=r+1.5||o.heading.dot(radial)<0.65{return None;}
-   let delta=o.p-c.p;let distance=delta.len();let ahead=delta.dot(radial)/distance.max(0.1);
-   if !(4.0..=14.0).contains(&distance)||ahead<0.55||radial.dot(o.p.unit())<0.75||c.heading.dot(o.heading)<0.55{return None;}
-   Some((o,distance))
-  }).min_by(|a,b|a.1.total_cmp(&b.1));
-  leader.map(|(o,distance)|if distance>7.5{let follow=o.p-o.heading*5.5;(follow-c.p-c.v*0.25).unit()}else{o.heading})
- }
  pub fn bot(&self,i:usize)->Input{
  let c=&self.cars[i];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let r=c.p.len();let phase=self.tick as f32/60.;let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
  let ally=self.cars.iter().enumerate().filter(|(j,o)|*j!=i&&o.team==c.team&&!o.outside).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len()));
@@ -154,7 +143,7 @@ impl World{
   }else{
    let progress=c.v.dot(radial);
    let retreat=(r>R*0.60&&progress<1.0&&c.cd[0]>60&&c.energy<45.)||(r>R*0.77&&progress<0.5&&c.cd[0]>60);
-   if retreat{aim=radial*(-1.);}else if let Some(follow)=self.convoy_aim(i){aim=follow;}else{let drift_setup=c.drift_charge<0.82&&r>R*0.35&&r<R*0.78&&progress>1.2;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
+   if retreat{aim=radial*(-1.);}else{let drift_setup=c.drift_charge<0.82&&r>R*0.35&&r<R*0.78&&progress>1.2;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
    boost=!retreat&&r>R*0.48&&r<R&&c.heading.dot(radial)>0.70&&(progress>2.2||c.drift_charge>=0.82);
    hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=enemy.is_some_and(|o|(o.p-c.p).len()<if c.weapon==Weapon::Pulse{6.3}else{5.}&&(o.p-c.p).unit().dot(c.heading)>0.4);
    if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}if !tow&&matches!(c.role,Role::Nemesis)&&self.counts()[1-c.team]>=3{if let Some((j,e))=self.cars.iter().enumerate().filter(|(_,o)|o.team!=c.team&&o.outside&&(o.p-c.p).len()<12.&&o.p.len()>r+2.&&(c.p-o.p).dot(o.p.unit())< -1.).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())){hostile=true;tactical_target=Some(j);turret_target=Some((e.p-c.p).unit());}}
@@ -224,7 +213,7 @@ impl World{
  c.v=c.v+acceleration*DT;
  let speed_before_boost=surface_speed(c.p,c.v);let forward_speed=c.v.dot(c.heading);
  let lateral_speed=(c.v-c.heading*forward_speed).len();let slip_ratio=(lateral_speed/speed_before_boost.max(0.5)).clamp(0.,1.);
- let drift_window=c.stun==0&&!c.outside&&c.p.len()<R*0.98&&speed_before_boost>=5.0&&forward_speed>=2.0&&slip_ratio>=0.28;
+ let drift_window=c.stun==0&&!c.outside&&c.p.len()<R*0.98&&speed_before_boost>=5.0&&forward_speed.abs()>=2.0&&slip_ratio>=0.28;
  if drift_window{
   let role_factor=match c.role{Role::Phantom=>1.15,Role::Titan=>0.90,_=>1.0};
   let draft_factor=if drafting[i]{1.20}else{1.0};
@@ -286,7 +275,7 @@ impl World{
   let mut out=self.bot(i);let c=&self.cars[i];let pressure=aggression.clamp(0.,1.);let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
   let selected=focus.filter(|j|*j<self.cars.len()&&*j!=i);
   match plan{
-   0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();let phase=self.tick as f32/60.;let draft=self.convoy_aim(i);out.drive=draft.unwrap_or_else(||if c.drift_charge<0.82&&c.p.len()>R*0.35&&c.p.len()<R*0.78{let offset=(salt*0.03+phase*1.10).sin()*0.42;(radial+V::new(-radial.z,radial.x)*offset).unit()}else{(radial*0.82+momentum*0.18).unit()});out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.)||(c.drift_charge>=0.82&&c.heading.dot(radial)>0.78&&c.energy>42.);}},
+   0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();let phase=self.tick as f32/60.;let drift_setup=c.drift_charge<0.82&&c.p.len()>R*0.35&&c.p.len()<R*0.78;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};out.drive=(radial+V::new(-radial.z,radial.x)*offset).unit();out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.)||(c.drift_charge>=0.82&&c.heading.dot(radial)>0.78&&c.energy>42.);}},
    1|6=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team&&self.cars[*j].outside).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team&&e.outside&&e.p.len()<LIMIT-1.).max_by(|(_,a),(_,b)|(a.p.len()-a.hp*0.02).total_cmp(&(b.p.len()-b.hp*0.02))).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let goal=Self::intercept_point(e.p);let radial=e.p.unit();let hit=delta.unit();let tangent=V::new(-radial.z,radial.x);let flank=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};let approach=if distance<6.{goal+tangent*(4.0*flank)}else{goal};out.drive=(approach-c.p-c.v*0.22).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=distance<12.+2.*c.ranks[7]as f32&&pressure>0.28;out.boost=out.boost||(distance<8.&&distance>3.2&&c.heading.dot(hit)>0.78&&pressure>0.55&&c.energy>40.);}},
    2=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team).min_by(|(_,a),(_,b)|{let score=|e:&Racer|(e.p-c.p).len()-e.p.len().min(SAFE)*0.035+e.hp*0.015+if e.shield>0{3.0}else{0.};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let hit=delta.unit();out.drive=(e.p+e.v*0.18-c.p).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=e.outside&&distance<12.+2.*c.ranks[7]as f32&&pressure>0.32;out.shield=out.shield||(distance<7.5&&pressure>0.45&&c.cd[2]==0&&c.energy>=18.);out.boost=out.boost||(distance>4.&&distance<11.&&c.heading.dot(hit)>0.76&&pressure>0.62&&c.energy>40.);}},
    3=>{let ally=selected.filter(|j|self.cars[*j].team==c.team&&self.needs_help(*j)).or_else(||self.cars.iter().enumerate().filter(|(j,a)|*j!=i&&a.team==c.team&&self.needs_help(*j)).max_by(|(_,a),(_,b)|{let score=|x:&Racer|if x.stun>0{100.+x.p.len()}else{100.-x.hp+x.p.len()*0.4};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=ally{let a=&self.cars[j];let distance=(a.p-c.p).len();out.target=Some(j);out.tow_enemy=false;if c.outside&&!a.outside{out.tow=distance<16.&&pressure>0.2;}else if !c.outside&&!a.outside{out.drive=(a.p-c.p-c.v*0.12).unit();}if c.p.len()>a.p.len()+2.&&distance<9.5{out.aim=Some((a.p-c.p).unit());}}},
@@ -370,8 +359,8 @@ impl World{
  straight.cars[0].p=V::default();straight.cars[0].heading=V::new(1.,0.);straight.cars[0].v=V::new(8.,0.);
  straight.step([Input::default();10]);assert_eq!(straight.cars[0].drift_charge,0.0);
 }
-#[test]fn drift_charge_requires_forward_motion_and_stops_outside_the_bowl(){
- let mut reverse=world();for i in 1..10{reverse.cars[i].p=V::new(-40.,i as f32*8.);}reverse.cars[0].p=V::default();reverse.cars[0].heading=V::new(1.,0.);reverse.cars[0].v=V::new(-7.,5.);reverse.step([Input::default();10]);assert_eq!(reverse.cars[0].drift_charge,0.);
+#[test]fn controlled_reverse_slip_can_charge_but_outside_drift_is_disabled(){
+ let mut reverse=world();for i in 1..10{reverse.cars[i].p=V::new(-40.,i as f32*8.);}reverse.cars[0].p=V::default();reverse.cars[0].heading=V::new(1.,0.);reverse.cars[0].v=V::new(-7.,5.);reverse.step([Input::default();10]);assert!(reverse.cars[0].drift_charge>0.0);
  let mut outside=world();for i in 1..10{outside.cars[i].p=V::new(-40.,i as f32*8.);}outside.cars[0].p=V::new(SAFE+1.,0.);outside.cars[0].outside=true;outside.cars[0].heading=V::new(1.,0.);outside.cars[0].v=V::new(7.,5.);outside.step([Input::default();10]);assert_eq!(outside.cars[0].drift_charge,0.);
 }
 #[test]fn perfect_drift_slingshot_consumes_charge_and_rewards_timing(){
@@ -385,10 +374,6 @@ impl World{
  assert!(charged.cars[0].v.x>plain.cars[0].v.x+1.4);
  assert!(charged.cars[0].energy>plain.cars[0].energy+3.9);
  assert!(charged.cars[0].perfect_drift_until>charged.tick);
-}
-#[test]fn external_agent_escape_preserves_the_native_convoy_steering_layer(){let mut w=world();w.tick=60*60;for i in 2..10{w.cars[i].p=V::new(-40.,i as f32*8.);}w.cars[0].p=V::new(15.,0.);w.cars[0].v=V::new(4.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[1].p=V::new(24.,7.);w.cars[1].heading=w.cars[1].p.unit();w.cars[1].v=w.cars[1].heading*4.;let action=w.bot_directed(0,0,0.6,None);assert!(action.drive.z>0.25,"external escape intent must preserve convoy follow, got {:?}",action.drive);}
-#[test]fn bot_uses_a_forward_teammate_as_a_convoy_draft_target(){
- let mut w=world();w.tick=60*60;for i in 2..10{w.cars[i].p=V::new(-40.,i as f32*8.);}w.cars[0].p=V::new(15.,0.);w.cars[0].v=V::new(4.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[1].p=V::new(24.,7.);w.cars[1].heading=w.cars[1].p.unit();w.cars[1].v=w.cars[1].heading*4.;let action=w.bot(0);assert!(action.drive.z>0.25,"bot should aim for the teammate slipstream, got {:?}",action.drive);
 }
 #[test]fn bot_releases_a_ready_drift_when_radial_alignment_is_safe(){
  let mut w=world();w.tick=60*60;let c=&mut w.cars[0];c.p=V::new(25.,0.);c.v=V::new(1.8,0.);c.heading=V::new(1.,0.);c.drift_charge=0.9;c.energy=80.;c.cd[0]=0;
