@@ -10,14 +10,14 @@ const RESUME:Duration=Duration::from_secs(90);
 const MAX_ROOMS:usize=32;
 #[derive(Default)]struct Seat{token:String,account:String,connected:bool,generation:u64,last:Option<Instant>,seq:u64,pending:Input}
 #[derive(Clone,Copy)]struct ManualDirective{directive:Directive,expires_tick:u32}
-struct Room{world:World,seats:[Seat;10],born:Instant,started:bool,ended:Option<Instant>,ranked:bool,rated:bool,agent:AgentBrain,manual_directives:[Option<ManualDirective>;10]}
-impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ares),seats:std::array::from_fn(|_|Seat::default()),born:Instant::now(),started:false,ended:None,ranked,rated:false,agent:AgentBrain::new(),manual_directives:[None;10]}}
+struct Room{world:World,seats:[Seat;10],born:Instant,started:bool,ended:Option<Instant>,ranked:bool,rated:bool,agents:[AgentBrain;2],manual_directives:[Option<ManualDirective>;10]}
+impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ares),seats:std::array::from_fn(|_|Seat::default()),born:Instant::now(),started:false,ended:None,ranked,rated:false,agents:std::array::from_fn(|_|AgentBrain::new()),manual_directives:[None;10]}}
  fn free(&self)->Option<usize>{[0,5,1,6,2,7,3,8,4,9].into_iter().find(|&i|self.seats[i].token.is_empty())}
  fn humans(&self)->usize{self.seats.iter().filter(|s|s.connected).count()}
  fn bot_slots(&self)->[bool;10]{let now=Instant::now();std::array::from_fn(|i|{let s=&self.seats[i];!(s.connected&&s.last.is_some_and(|t|now.duration_since(t)<Duration::from_secs(2)))})}
  fn tick(&mut self){if !self.started{self.started=self.humans()==10||(!self.ranked&&self.born.elapsed()>=WAIT);if !self.started{return;}}if self.world.result.is_some(){if self.ended.is_none(){self.ended=Some(Instant::now());}return;}
- let bot_slots=self.bot_slots();self.agent.update(&self.world,&bot_slots);
- let directives:[Option<Directive>;10]=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agent.directive_for(i,self.world.tick))});
+ let bot_slots=self.bot_slots();for team in 0..2{let team_slots:[bool;10]=std::array::from_fn(|i|bot_slots[i]&&self.world.cars[i].team==team);self.agents[team].update(&self.world,&team_slots,team);}
+ let directives:[Option<Directive>;10]=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agents[self.world.cars[i].team].directive_for(i,self.world.tick))});
  let world=&self.world;let seats=&mut self.seats;let inputs=std::array::from_fn(|i|{if bot_slots[i]{if let Some(d)=directives[i]{world.bot_directed(i,d.plan,d.aggression,d.target)}else{world.bot(i)}}else{let s=&mut seats[i];let a=s.pending;s.pending=Input{drive:a.drive,aim:a.aim,..Default::default()};a}});self.world.step(inputs);}
 }
 struct Lobby{next:u64,rooms:BTreeMap<u64,Room>,book:ice_rank::Book,path:std::path::PathBuf}
@@ -72,7 +72,7 @@ fn mcp_call(lobby:&Shared,name:&str,args:&Value)->Result<Value,String>{
    let mut state=ice_agent::observation(&room.world,&bots);
    state["room_id"]=json!(id);state["started"]=json!(room.started);state["ranked"]=json!(room.ranked);
    state["connected_humans"]=json!(room.seats.iter().filter(|seat|seat.connected).count());
-   state["agent_status"]=json!(room.agent.status());
+   state["agent_status"]=json!([{"team":0,"status":room.agents[0].status()},{"team":1,"status":room.agents[1].status()}]);
    Ok(state)
   },
   "duche.get_agent_status"=>{
@@ -81,7 +81,7 @@ fn mcp_call(lobby:&Shared,name:&str,args:&Value)->Result<Value,String>{
    let room=l.rooms.get(&id).ok_or("ROOM NOT FOUND")?;
    let bots=active_bot_slots(room);
    let active=(0..10).filter_map(|slot|room.manual_directives[slot].filter(|d|room.world.tick<d.expires_tick).map(|d|json!({"slot":slot,"plan":d.directive.plan,"aggression":d.directive.aggression,"target_slot":d.directive.target,"expires_tick":d.expires_tick}))).collect::<Vec<_>>();
-   Ok(json!({"room_id":id,"provider_status":room.agent.status(),"ai_slots":(0..10).filter(|i|bots[*i]).collect::<Vec<_>>(),"manual_directives":active,"physics_rate_hz":60}))
+   Ok(json!({"room_id":id,"provider_status":[{"team":0,"status":room.agents[0].status()},{"team":1,"status":room.agents[1].status()}],"ai_slots":(0..10).filter(|i|bots[*i]).collect::<Vec<_>>(),"manual_directives":active,"physics_rate_hz":60}))
   },
   "duche.submit_directives"=>{
    let id=args["room_id"].as_u64().ok_or("room_id must be a positive integer")?;
