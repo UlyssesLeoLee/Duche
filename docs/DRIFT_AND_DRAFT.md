@@ -61,6 +61,8 @@ The result panel now reports an MVP contribution score and the player's push-out
 - Support, linked equipment hits and perfect slingshots add smaller contributions.
 - Raw weapon hits contribute modestly and cannot outscore a decisive boundary play by themselves.
 
+The transparent score is 6× confirmed push-outs + 6× confirmed knock-ins + 3× support assists + 2× perfect drifts + 2× linked equipment hits + 2× support-card activations + half of non-support successful weapon hits (integer floor). Zero-contribution matches show no MVP. Ties use the original server seat ID, not the client-local player ordering, so every participant sees the same MVP.
+
 This is an accolade, not a hidden win condition or ranked MMR formula.
 
 ## Verification contract
