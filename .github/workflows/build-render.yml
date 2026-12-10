@@ -41,6 +41,8 @@ jobs:
           cp -a assets target/debug/
           test -s target/debug/assets/shaders/ink.wesl
           test -s target/debug/assets/hud/joystick.png
+      - name: Run client-side MiniMax and duel UI unit tests
+        run: cargo test -p nemesis-client
       - name: Ice Breakout 50 autonomous team matches
         run: |
           set -o pipefail
