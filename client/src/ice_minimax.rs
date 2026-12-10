@@ -31,13 +31,13 @@ impl MiniMaxBrain{
    .unwrap_or_else(||if legacy_key.is_some(){"MiniMax-M3".into()}else{"custom-model".into()});
   let(reply_tx,reply_rx)=mpsc::channel();let(requests,worker_rx)=mpsc::sync_channel::<Value>(1);
   let mut status="LOCAL TEAM AI / EXTERNAL KEY NOT SET".to_owned();
-  let has_key=key.is_some();let active=if let(Some(key),Some(base))=(key,base){
-   let model_for_thread=model.clone();
+  let has_key=key.is_some();let active=if let Some(base)=base{
+   let key_for_thread=key.clone();let model_for_thread=model.clone();
    let spawned=std::thread::Builder::new().name("duche-external-ai".into()).spawn(move||{
     let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(8)).build();
     let Ok(client)=client else{let _=reply_tx.send(Reply{directives:None,status:"AI CLIENT INIT FAILED / LOCAL AI".into()});return;};
     while let Ok(observation)=worker_rx.recv(){
-     let result=request(&client,&base,&key,&model_for_thread,observation);
+     let result=request(&client,&base,key_for_thread.as_deref(),&model_for_thread,observation);
      let reply=match result{Ok(d)=>Reply{directives:Some(d),status:format!("{} / ONLINE",model_for_thread)},Err(s)=>Reply{directives:None,status:format!("EXTERNAL AI {} / LOCAL AI",s)}};
      if reply_tx.send(reply).is_err(){break;}
     }
@@ -112,7 +112,7 @@ fn parse_directives(value:Value,duel:bool)->Result<[Directive;10],String>{
  if accepted==0{return Err("NO VALID AGENT DIRECTIVES".into());}
  Ok(out)
 }
-fn request(client:&reqwest::blocking::Client,base:&str,key:&str,model:&str,observation:Value)->Result<[Directive;10],String>{
+fn request(client:&reqwest::blocking::Client,base:&str,key:Option<&str>,model:&str,observation:Value)->Result<[Directive;10],String>{
  let duel=observation["mode"]=="ice_breakout_1v1";
  let system=if duel{
   "You are the tactical strategist for the red AI driver in a fair 1v1 ice-bowl car escape game. Analyze only supplied public state. Choose one short-horizon strategy for the local Rust minimax controller; do not output steering coordinates, code, prose or chain-of-thought. Valid plans: escape, intercept, attack, recover, orbit, adaptive. Return one JSON object with plan and aggression from 0 to 1. Never suggest cheating, teleporting, hidden information or physics changes."
@@ -123,7 +123,7 @@ fn request(client:&reqwest::blocking::Client,base:&str,key:&str,model:&str,obser
   "messages":[{"role":"system","content":system},{"role":"user","content":observation.to_string()}]});
  let root=base.trim_end_matches('/');
  let endpoint=if root.ends_with("/chat/completions"){root.to_owned()}else{format!("{root}/chat/completions")};
- let response=client.post(endpoint).bearer_auth(key).json(&body).send().map_err(|_|"NETWORK/TIMEOUT".to_string())?;
+ let builder=client.post(endpoint).json(&body);let builder=if let Some(key)=key.filter(|s|!s.trim().is_empty()){builder.bearer_auth(key)}else{builder};let response=builder.send().map_err(|_|"NETWORK/TIMEOUT".to_string())?;
  let status=response.status();if !status.is_success(){return Err(format!("HTTP {}",status.as_u16()));}
  let payload:Value=response.json().map_err(|_|"BAD RESPONSE".to_string())?;
  let content=payload["choices"][0]["message"]["content"].as_str().ok_or_else(||"EMPTY RESPONSE".to_string())?;
