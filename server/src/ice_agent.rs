@@ -220,6 +220,10 @@ fn car(racer: &nemesis_core::ice::Racer, slot: usize) -> Value {
         "item_cooldown": racer.item_cd,
         "grip_ticks": racer.grip_ticks,
         "smoke_ticks": racer.smoke_ticks,
+        "drafting": racer.drafting,
+        "draft_ticks": racer.draft_ticks,
+        "drift_charge": racer.drift_charge,
+        "perfect_drifts": racer.perfect_drifts,
         "equipment": racer.deck.slots.iter().map(|slot| json!({
             "card": slot.card.name(),
             "rank": slot.rank,
@@ -333,7 +337,7 @@ fn request_agent(
     request: AgentRequest,
 ) -> Result<[Option<Directive>; 10], String> {
     let slots = (0..10).filter(|slot| request.bot_slots[*slot]).collect::<Vec<_>>();
-    let system = format!("You are the tactical director for team {} in a competitive 5v5 ice-bowl vehicle game. Analyze only the supplied public match state. Return exactly one directive for every integer slot in controllable_slots and no other slot. A slot in controllable_slots is an AI seat belonging to your team; every other slot, including all opposing-team seats and human-controlled seats, MUST NOT be directed. Each directive has slot, plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (number 0..1), and optional target_slot (integer 0..9, never self). Assign complementary roles, avoid duplicate crystal routes, preserve at least one capable rescuer when allies need help, protect teammates near the rim, and coordinate interceptors only when the opposing team is close to winning. Account for terrain slope, momentum, health, energy, cooldowns, role, equipment order and upgrade ranks. Return strategic intents only. Rust will choose legal controls and execute authoritative physics at 60 Hz. Never request teleportation, hidden information, direct physics edits, illegal actions or rule changes. Do not direct or intentionally sabotage the opposing team. Do not reveal chain-of-thought. Return only one JSON object with an agents array.", request.team);
+    let system = format!("You are the tactical director for team {} in a competitive 5v5 ice-bowl vehicle game. Analyze only the supplied public match state. Return exactly one directive for every integer slot in controllable_slots and no other slot. A slot in controllable_slots is an AI seat belonging to your team; every other slot, including all opposing-team seats and human-controlled seats, MUST NOT be directed. Each directive has slot, plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (number 0..1), and optional target_slot (integer 0..9, never self). Assign complementary roles, avoid duplicate crystal routes, preserve at least one capable rescuer when allies need help, protect teammates near the rim, and coordinate interceptors only when the opposing team is close to winning. Account for terrain slope, momentum, health, energy, cooldowns, role, equipment order and upgrade ranks. Use same-team drafting to build energy when it does not compromise objective timing. Encourage controlled lateral slip on the mid-bowl, then release a perfect drift boost only after aligning the chassis outward; do not waste a charged slingshot into a wall or inward vector. Return strategic intents only. Rust will choose legal controls and execute authoritative physics at 60 Hz. Never request teleportation, hidden information, direct physics edits, illegal actions or rule changes. Do not direct or intentionally sabotage the opposing team. Do not reveal chain-of-thought. Return only one JSON object with an agents array.", request.team);
     let payload = json!({
         "model": model,
         "temperature": 0.15,
