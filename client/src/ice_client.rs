@@ -81,6 +81,7 @@ fn ice_texture(images:&mut Assets<Image>)->Handle<Image>{
  images.add(Image::new(Extent3d{width:n,height:n,depth_or_array_layers:1},TextureDimension::D2,bytes,TextureFormat::Rgba8UnormSrgb,RenderAssetUsages::default()))
 }
 fn scene(mut cmd:Commands,mut meshes:ResMut<Assets<Mesh>>,mut ms:ResMut<Assets<StandardMaterial>>,mut inks:ResMut<Assets<InkMaterial>>,mut images:ResMut<Assets<Image>>,mut mirrors:ResMut<Assets<IceMaterial>>,g:Res<Match>){
+ info!("ICE_MODE mode={} active_cars={}",if g.sim.duel{"1V1"}else{"5V5"},if g.sim.duel{2}else{10});
  let mut a=make_art(&mut meshes,&mut ms,&mut inks);
  let ice_cars=crate::ice_cars::IceCars::new(&mut meshes,&mut ms);
  // Ice racers use deeper saturated team paint and stronger cel transitions.

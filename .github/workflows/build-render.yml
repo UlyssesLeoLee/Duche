@@ -54,6 +54,12 @@ jobs:
           /usr/bin/python3 scripts/verify_ice_build_balance.py
       - name: Render Ice Breakout actual gameplay
         run: bash scripts/render_ice.sh
+      - name: Audit 1v1 minimax duel without external credentials
+        run: cargo run --release -p nemesis-server --bin ice-duel-audit
+      - name: Render actual 1v1 duel scene
+        run: bash scripts/render_ice_duel.sh
+      - name: Verify 1v1 duel state and screenshot
+        run: /usr/bin/python3 scripts/verify_ice_duel.py
       - uses: actions/upload-artifact@v6
         if: always()
         with:
