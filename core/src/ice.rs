@@ -214,7 +214,7 @@ impl World{
  pub fn bot_directed(&self,i:usize,plan:u8,aggression:f32,focus:Option<usize>)->Input{
   if i>=self.cars.len(){return Input::default();}
   if self.duel{return self.bot(i);}
-  let mut out=self.bot(i);let c=&self.cars[i];let pressure=aggression.clamp(0.,1.);
+  let mut out=self.bot(i);let c=&self.cars[i];let pressure=aggression.clamp(0.,1.);let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
   let selected=focus.filter(|j|*j<self.cars.len()&&*j!=i);
   match plan{
    0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();out.drive=(radial*0.82+momentum*0.18).unit();out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.);}},
