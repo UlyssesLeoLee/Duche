@@ -196,19 +196,19 @@ impl World{
  // each AI action against every plausible human response using the authoritative physics.
  fn duel_candidates(&self,actor:usize,opponent:usize,aggression:f32)->Vec<Input>{
   let c=&self.cars[actor];let enemy=&self.cars[opponent];let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let tangent=V::new(-radial.z,radial.x);let toward=(enemy.p+enemy.v*0.30-c.p).unit();let distance=(enemy.p-c.p).len();
-  let dirs=[radial,(radial+tangent*0.62).unit(),(radial-tangent*0.62).unit(),toward,(toward+radial*0.48).unit(),tangent*(-1.),tangent,radial*(-1.)];
+  let crystal=self.orbs.iter().filter(|o|o.ready<=self.tick).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())).map(|o|(o.p-c.p).unit()).unwrap_or(tangent);let dirs=[radial,(radial+tangent*0.62).unit(),(radial-tangent*0.62).unit(),toward,(toward+radial*0.48).unit(),crystal,tangent,radial*(-1.)];
   dirs.into_iter().map(|drive|{
-   let attack=distance<8.0&&drive.dot(toward)>0.48;let pressure=aggression.clamp(0.,1.);
-   Input{drive,boost:c.cd[0]==0&&c.energy>=28.&&(drive.dot(radial)>0.55||(attack&&pressure>0.45)),ram:attack&&c.cd[1]==0&&c.energy>=20.&&pressure>0.25,shield:distance<7.5&&c.cd[2]==0&&c.energy>=18.,tow_enemy:distance<12.&&c.cd[3]==0&&c.energy>=22.&&drive.dot(toward)>0.35,target:Some(opponent),aim:Some(toward),..Default::default()}
+   let attack=distance<8.0&&drive.dot(toward)>0.48;let pressure=aggression.clamp(0.,1.);let stuck=!c.outside&&c.p.len()>R*0.55&&c.p.len()<SAFE&&c.v.dot(radial)<1.2&&c.grip_ticks<30;let mut extra=[false;4];extra[0]=stuck&&c.supplies[0]>0;extra[1]=c.stun>0&&c.supplies[1]>0&&c.item_cd==0;extra[3]=distance<8.0&&c.supplies[3]>0&&c.smoke_ticks<45&&c.item_cd==0;let choice=if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::EquipCannon|Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::EquipRelay|Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::EquipRescue|Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))};let(swap,forge,fuse)=if c.deck.edit_cd==0{c.deck.bot_edit(c.role)}else{(None,None,None)};
+   Input{drive,boost:c.cd[0]==0&&c.energy>=28.&&(drive.dot(radial)>0.55||(attack&&pressure>0.45)),ram:attack&&c.cd[1]==0&&c.energy>=20.&&pressure>0.25,shield:distance<7.5&&c.cd[2]==0&&c.energy>=18.,tow_enemy:distance<12.&&c.cd[3]==0&&c.energy>=22.&&drive.dot(toward)>0.35,repair:c.hp<48.&&c.repair>0&&c.item_cd==0,nitro:c.energy<28.&&c.nitro>0&&c.item_cd==0,extra,choice,swap,forge,fuse,target:Some(opponent),aim:Some(toward),..Default::default()}
   }).collect()
  }
  fn duel_value(&self,plan:u8,aggression:f32)->f32{
   match self.result{Some(Result::Red)=>return 100000.,Some(Result::Blue)=>return -100000.,Some(Result::Draw)=>return 0.,None=>{}}
   let ai=&self.cars[5];let human=&self.cars[0];let ar=ai.p.len();let hr=human.p.len();let av=ai.v.dot(if ar>0.1{ai.p.unit()}else{ai.heading});let hv=human.v.dot(if hr>0.1{human.p.unit()}else{human.heading});let distance=(ai.p-human.p).len();
-  let radial=(ar-hr)*9.0;let momentum=(av-hv)*2.1;let durability=(ai.hp-human.hp)*0.045+(ai.energy-human.energy)*0.025;
+  let radial=(ar-hr)*9.0;let momentum=(av-hv)*2.1;let durability=(ai.hp-human.hp)*0.045+(ai.energy-human.energy)*0.025;let progression=(ai.xp as f32-human.xp as f32)*0.12+(ai.upgrades as f32-human.upgrades as f32)*0.7;
   let pressure=if distance<8.0{(8.0-distance)*aggression.clamp(0.,1.)*0.20}else{0.};
   let plan_bias=match plan{0=>ar*0.12,1=>-hv*1.1,2=>-hv*1.8+pressure,3=>ai.hp*0.10-if distance<5.0{1.5}else{0.},4=>if (7.0..15.0).contains(&distance){1.0}else{-0.5},_=>0.};
-  radial+momentum+durability+plan_bias
+  radial+momentum+durability+progression+plan_bias
  }
  pub fn bot_duel(&self,plan:u8,aggression:f32)->Input{
   if !self.duel{return self.bot(5);}
@@ -220,7 +220,7 @@ impl World{
 }
 #[cfg(test)]mod tests{use super::*;fn world()->World{World::new(1,Role::Ares)}
 #[test]fn duel_mode_counts_only_the_two_active_drivers(){let mut w=World::new_duel(4,Role::Ares);assert_eq!(w.cars.len(),10);assert_eq!(w.counts(),[0,0]);assert!(w.cars.iter().enumerate().filter(|(i,_)|*i%5!=0).all(|(_,c)|c.outside&&c.stun==u32::MAX));w.cars[1].p=V::default();w.resolve();assert_eq!(w.counts(),[0,0]);}
-#[test]fn duel_first_escape_wins_and_return_revokes_it(){let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,Some(Result::Blue));let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.cars[5].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.result,Some(Result::Draw));}
+#[test]fn duel_first_escape_wins_and_simultaneous_escape_draws(){let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.counts(),[1,0]);assert_eq!(w.result,Some(Result::Blue));let mut w=World::new_duel(4,Role::Ares);w.cars[0].p=V::new(SAFE+0.1,0.);w.cars[5].p=V::new(SAFE+0.1,0.);w.resolve();assert_eq!(w.result,Some(Result::Draw));}
 #[test]fn duel_inactive_roster_members_cannot_block_or_collide_with_drivers(){let mut w=World::new_duel(5,Role::Ares);w.cars[0].p=V::new(0.,0.);w.cars[1].p=V::new(2.,0.);w.cars[1].outside=false;let before=w.cars[0].p;w.step([Input::default();10]);assert_eq!(w.collisions,0);assert!((w.cars[0].p-before).len()<0.001);}
 #[test]fn duel_tow_cannot_lock_parked_legacy_teammates(){let mut w=World::new_duel(6,Role::Ares);w.cars[0].p=w.cars[1].p+V::new(-2.,0.);let mut inputs=[Input::default();10];inputs[0].tow=true;w.step(inputs);assert_eq!(w.cars[0].cd[3],0);assert_eq!(w.rescues,0);}
 #[test]fn duel_minimax_returns_bounded_nonzero_legal_control(){let w=World::new_duel(12,Role::Phantom);let a=w.bot_duel(2,0.7);assert!(a.drive.len()<=1.0001);assert!(a.drive.x.is_finite()&&a.drive.z.is_finite());assert_eq!(a.target,Some(0));}
