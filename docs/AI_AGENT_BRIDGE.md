@@ -87,7 +87,7 @@ Example MCP client configuration (the exact wrapper shape depends on the host ap
 }
 ~~~
 
-For remote/cloud Agents, keep the listener on loopback and expose it through an authenticated TLS tunnel. A direct non-loopback bind requires both **DUCHE_MCP_API_KEY** and **DUCHE_TRUSTED_NETWORK=1**; do not expose plain HTTP to the public internet. The existing game TCP listener retains its own network guard.
+For remote/cloud Agents, keep the listener on loopback and expose it through an authenticated TLS tunnel. A direct non-loopback bind requires both **DUCHE_MCP_API_KEY** and **DUCHE_TRUSTED_NETWORK=1**; do not expose plain HTTP to the public internet. The existing game TCP listener retains its own network guard. The MCP bearer key is a trusted server-operator credential: it can direct any currently AI-controlled seat in a room. Never distribute it to game clients or untrusted players.
 
 ### MCP tools
 
