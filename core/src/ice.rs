@@ -80,7 +80,7 @@ impl World{
    let score=self.contribution_score(i);
    if best.is_none_or(|(slot,top)|score>top||(score==top&&i<slot)){best=Some((i,score));}
   }
-  best.map(|(slot,_)|slot)
+  best.filter(|(_,score)|*score>0).map(|(slot,_)|slot)
  }
  fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{if c.upgrades==2&&c.weapon==Weapon::Stock{c.choices=vec![Upgrade::Bumper,Upgrade::Pulse,Upgrade::Hook];c.xp-=3;return;}if c.upgrades==3{c.choices=vec![Upgrade::EquipCannon,Upgrade::EquipRescue,Upgrade::EquipRelay];c.xp-=3;return;}if c.upgrades==5&&c.armor==Armor::Stock{c.choices=vec![Upgrade::Composite,Upgrade::Anchor,Upgrade::Reactive];c.xp-=3;return;}let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add((i%5)as u64*31).wrapping_add(((i/5+(self.seed as usize&1))%2)as u64*17)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
  fn orb_claim_rank(&self,racer:usize,orb:usize)->usize{
@@ -375,6 +375,7 @@ impl World{
  let mut w=world();w.tick=60*60;let c=&mut w.cars[0];c.p=V::new(25.,0.);c.v=V::new(1.8,0.);c.heading=V::new(1.,0.);c.drift_charge=0.9;c.energy=80.;c.cd[0]=0;
  assert!(w.bot(0).boost);
 }
+#[test]fn mvp_is_absent_when_no_contribution_is_recorded(){assert_eq!(world().mvp(),None);}
 #[test]fn contribution_score_and_mvp_reward_real_teamplay(){
  let mut w=world();w.cars[2].pushes_out=2;w.cars[2].knocks_in=1;w.cars[2].assists=1;w.cars[2].perfect_drifts=2;w.cars[2].deck.linked=1;
  w.cars[7].deck.shots=20;assert!(w.contribution_score(2)>w.contribution_score(7));assert_eq!(w.mvp(),Some(2));
