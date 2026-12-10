@@ -1,6 +1,8 @@
 from pathlib import Path
 import json
 from PIL import Image,ImageStat
+audit=Path("screenshots/ice-duel-audit.log").read_text(errors="replace")
+assert "ICE_DUEL_CASES=8" in audit
 state=json.loads(Path("screenshots/ice-duel-state.json").read_text())
 assert state["duel"] is True
 assert len(state["cars"])==10

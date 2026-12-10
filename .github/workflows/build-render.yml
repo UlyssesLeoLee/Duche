@@ -57,7 +57,8 @@ jobs:
       - name: Render Ice Breakout actual gameplay
         run: bash scripts/render_ice.sh
       - name: Audit 1v1 minimax duel without external credentials
-        run: cargo run --release -p nemesis-server --bin ice-duel-audit
+        run: cargo run --release -p nemesis-server --bin ice-duel-audit | tee screenshots/ice-duel-audit.log
+          grep -q 'ICE_DUEL_CASES=8' screenshots/ice-duel-audit.log
       - name: Render actual 1v1 duel scene
         run: bash scripts/render_ice_duel.sh
       - name: Verify 1v1 duel state and screenshot
