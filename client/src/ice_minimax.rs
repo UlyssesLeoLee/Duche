@@ -51,7 +51,7 @@ impl MiniMaxBrain{
   if self.requests.is_none(){return;}
   if self.pending||!(self.last_request_tick==0||world.tick.saturating_sub(self.last_request_tick)>=60*12){return;}
   let observation=observation(world);
-  if let Some(tx)=&self.requests{if tx.try_send(observation).is_ok(){self.pending=true;self.last_request_tick=world.tick;self.status=format!("{} / THINKING",self.model);}}
+  if let Some(tx)=&self.requests{if tx.try_send(observation).is_ok(){self.pending=true;self.last_request_tick=world.tick.max(1);self.status=format!("{} / THINKING",self.model);}}
  }
 }
 
