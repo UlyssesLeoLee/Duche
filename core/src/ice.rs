@@ -27,8 +27,8 @@ impl Armor{pub fn name(self)->&'static str{match self{Self::Stock=>"STOCK",Self:
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Upgrade{Engine,Grip,Mass,Battery,Boost,Ram,Shield,Tow,Bumper,Pulse,Hook,Composite,Anchor,Reactive,EquipCannon,EquipRescue,EquipRelay}
 impl Upgrade{pub const ALL:[Self;8]=[Self::Engine,Self::Grip,Self::Mass,Self::Battery,Self::Boost,Self::Ram,Self::Shield,Self::Tow];pub fn name(self)->&'static str{match self{Self::Engine=>"TURBO ENGINE",Self::Grip=>"ICE GRIP",Self::Mass=>"REINFORCED FRAME",Self::Battery=>"NITRO BATTERY",Self::Boost=>"BOOST CORE",Self::Ram=>"IMPACT CORE",Self::Shield=>"ICE SHIELD",Self::Tow=>"RESCUE MAGNET",Self::Bumper=>"IMPACT BUMPER",Self::Pulse=>"REPULSOR",Self::Hook=>"LONG MAGNET",Self::Composite=>"COMPOSITE ARMOR",Self::Anchor=>"ANCHOR FRAME",Self::Reactive=>"REACTIVE ARMOR",Self::EquipCannon=>"SECOND CANNON",Self::EquipRescue=>"RESCUE ARRAY",Self::EquipRelay=>"EXTRA RELAY"}}pub fn detail(self)->&'static str{match self{Self::Engine=>"+12% drive power",Self::Grip=>"+0.095 ice traction",Self::Mass=>"+15% mass",Self::Battery=>"+10 energy capacity",Self::Boost=>"+1.5 m/s impulse",Self::Ram=>"+10% auto weapon impulse",Self::Shield=>"+0.4s shield",Self::Tow=>"+2m tow reach",Self::Bumper=>"AUTO SCATTER / close impulse",Self::Pulse=>"AUTO RAIL / long range",Self::Hook=>"AUTO MAGNET / TOW +5m",Self::Composite=>"-28% enemy damage",Self::Anchor=>"+22% mass",Self::Reactive=>"-14% damage; shield +0.5s",Self::EquipCannon=>"Independent auto cannon",Self::EquipRescue=>"Auto tow eligible ally",Self::EquipRelay=>"Adjacent range / cooldown"}}pub fn index(self)->usize{self as usize}}
 #[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]pub struct Input{pub drive:V,pub boost:bool,pub ram:bool,pub shield:bool,pub tow:bool,pub tow_enemy:bool,pub repair:bool,pub nitro:bool,#[serde(default)]pub target:Option<usize>,#[serde(default)]pub ping:bool,#[serde(default)]pub extra:[bool;4],#[serde(default)]pub aim:Option<V>,#[serde(default)]pub swap:Option<[usize;2]>,#[serde(default)]pub forge:Option<usize>,#[serde(default)]pub fuse:Option<usize>,pub choice:Option<usize>}
-#[derive(Clone,Debug,Serialize,Deserialize)]pub struct Racer{pub role:Role,pub team:usize,pub p:V,pub v:V,pub heading:V,pub hp:f32,pub energy:f32,pub ranks:[u8;8],pub choices:Vec<Upgrade>,pub upgrades:u32,pub xp:u32,pub cd:[u32;4],pub shield:u32,pub stun:u32,pub returns:u32,pub assists:u32,pub outside:bool,pub last_escape:u32,pub last_hit:u32,#[serde(default)]pub weapon:Weapon,#[serde(default)]pub armor:Armor,#[serde(default)]pub repair:u8,#[serde(default)]pub nitro:u8,#[serde(default)]pub item_cd:u32,#[serde(default)]pub ram_window:u32,#[serde(default)]pub ally_touch:Option<(usize,u32)>,#[serde(default)]pub enemy_touch:Option<(usize,u32)>,#[serde(default)]pub pushes_out:u32,#[serde(default)]pub knocks_in:u32,#[serde(default)]pub ping_until:u32,#[serde(default)]pub supplies:[u8;4],#[serde(default)]pub grip_ticks:u32,#[serde(default)]pub smoke_ticks:u32,#[serde(default)]pub deck:deck::Deck}
-impl Racer{fn new(role:Role,team:usize,p:V)->Self{Self{role,team,p,v:V::default(),heading:p.unit(),hp:100.,energy:48.,ranks:[0;8],choices:vec![],upgrades:0,xp:0,cd:[0;4],shield:0,stun:0,returns:0,assists:0,outside:false,last_escape:0,last_hit:0,weapon:Weapon::Stock,armor:Armor::Stock,repair:1,nitro:1,item_cd:0,ram_window:0,ally_touch:None,enemy_touch:None,pushes_out:0,knocks_in:0,ping_until:0,supplies:[1;4],grip_ticks:0,smoke_ticks:0,deck:deck::Deck::default()}}pub fn capacity(&self)->f32{100.+10.*self.ranks[3]as f32}pub fn mass(&self)->f32{self.role.stats().0*(1.+0.15*self.ranks[2]as f32)*self.armor.mass()}pub fn car_level(&self)->u32{1+self.ranks[..4].iter().map(|x|*x as u32).sum::<u32>()}pub fn skill_level(&self)->u32{1+self.ranks[4..].iter().map(|x|*x as u32).sum::<u32>()}}
+#[derive(Clone,Debug,Serialize,Deserialize)]pub struct Racer{pub role:Role,pub team:usize,pub p:V,pub v:V,pub heading:V,pub hp:f32,pub energy:f32,pub ranks:[u8;8],pub choices:Vec<Upgrade>,pub upgrades:u32,pub xp:u32,pub cd:[u32;4],pub shield:u32,pub stun:u32,pub returns:u32,pub assists:u32,pub outside:bool,pub last_escape:u32,pub last_hit:u32,#[serde(default)]pub weapon:Weapon,#[serde(default)]pub armor:Armor,#[serde(default)]pub repair:u8,#[serde(default)]pub nitro:u8,#[serde(default)]pub item_cd:u32,#[serde(default)]pub ram_window:u32,#[serde(default)]pub ally_touch:Option<(usize,u32)>,#[serde(default)]pub enemy_touch:Option<(usize,u32)>,#[serde(default)]pub pushes_out:u32,#[serde(default)]pub knocks_in:u32,#[serde(default)]pub ping_until:u32,#[serde(default)]pub supplies:[u8;4],#[serde(default)]pub grip_ticks:u32,#[serde(default)]pub smoke_ticks:u32,#[serde(default)]pub drafting:bool,#[serde(default)]pub draft_ticks:u32,#[serde(default)]pub drift_charge:f32,#[serde(default)]pub perfect_drifts:u32,#[serde(default)]pub perfect_drift_until:u32,#[serde(default)]pub deck:deck::Deck}
+impl Racer{fn new(role:Role,team:usize,p:V)->Self{Self{role,team,p,v:V::default(),heading:p.unit(),hp:100.,energy:48.,ranks:[0;8],choices:vec![],upgrades:0,xp:0,cd:[0;4],shield:0,stun:0,returns:0,assists:0,outside:false,last_escape:0,last_hit:0,weapon:Weapon::Stock,armor:Armor::Stock,repair:1,nitro:1,item_cd:0,ram_window:0,ally_touch:None,enemy_touch:None,pushes_out:0,knocks_in:0,ping_until:0,supplies:[1;4],grip_ticks:0,smoke_ticks:0,drafting:false,draft_ticks:0,drift_charge:0.,perfect_drifts:0,perfect_drift_until:0,deck:deck::Deck::default()}}pub fn capacity(&self)->f32{100.+10.*self.ranks[3]as f32}pub fn mass(&self)->f32{self.role.stats().0*(1.+0.15*self.ranks[2]as f32)*self.armor.mass()}pub fn car_level(&self)->u32{1+self.ranks[..4].iter().map(|x|*x as u32).sum::<u32>()}pub fn skill_level(&self)->u32{1+self.ranks[4..].iter().map(|x|*x as u32).sum::<u32>()}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Result{Blue,Red,Draw}
 #[derive(Clone,Copy,Debug,Serialize,Deserialize)]pub struct Orb{pub p:V,pub ready:u32}
 #[derive(Clone,Debug,Serialize,Deserialize)]pub struct World{pub tick:u32,pub seed:u64,pub cars:Vec<Racer>,pub orbs:Vec<Orb>,pub result:Option<Result>,pub collisions:u32,pub friendly_pushes:u32,pub rescues:u32,#[serde(default)]pub push_outs:u32,#[serde(default)]pub knock_ins:u32,#[serde(default)]pub items_used:u32,#[serde(default)]pub weapon_hits:u32,#[serde(default)]pub duel:bool}
@@ -45,6 +45,43 @@ impl World{
  for i in pushes{self.cars[i].pushes_out+=1;self.push_outs+=1;}for i in knocks{self.cars[i].knocks_in+=1;self.knock_ins+=1;}
  let required=if self.duel{1}else{5};let n=self.counts();self.result=if n[0]>=required&&n[1]>=required{Some(Result::Draw)}else if n[0]>=required{Some(Result::Blue)}else if n[1]>=required{Some(Result::Red)}else if self.tick>=MATCH_LIMIT{Some(Result::Draw)}else{None};}
  pub fn needs_help(&self,i:usize)->bool{let c=&self.cars[i];!c.outside&&(c.stun>0||c.hp<40.||(c.p.len()>R*0.55&&c.v.dot(c.p.unit())<1.2&&c.energy<36.))}
+ fn drafting_mask(&self)->[bool;10]{
+  std::array::from_fn(|i|{
+   let follower=&self.cars[i];
+   if follower.outside||follower.stun>0||follower.p.len()>=R*0.98||surface_speed(follower.p,follower.v)<5.0{return false;}
+   self.cars.iter().enumerate().any(|(j,leader)|{
+    if j==i||leader.team!=follower.team||leader.outside||leader.stun>0{return false;}
+    let delta=leader.p-follower.p;let distance=delta.len();
+    if !(3.2..=8.0).contains(&distance){return false;}
+    let forward=delta.dot(follower.heading)/distance;
+    let heading_alignment=follower.heading.dot(leader.heading);
+    let follower_speed=follower.v.dot(follower.heading);
+    let leader_speed=leader.v.dot(leader.heading);
+    forward>=0.78&&heading_alignment>=0.82&&follower_speed>=3.5&&leader_speed>=3.5
+     &&(leader_speed-follower_speed).abs()<=3.5
+     &&follower.v.unit().dot(leader.v.unit())>=0.84
+   })
+  })
+ }
+ pub fn contribution_score(&self,i:usize)->u32{
+  let Some(c)=self.cars.get(i)else{return 0;};
+  c.pushes_out.saturating_mul(6)
+   .saturating_add(c.knocks_in.saturating_mul(6))
+   .saturating_add(c.assists.saturating_mul(3))
+   .saturating_add(c.perfect_drifts.saturating_mul(2))
+   .saturating_add(c.deck.linked.saturating_mul(2))
+   .saturating_add(c.deck.supported.saturating_mul(2))
+   .saturating_add(c.deck.shots.saturating_sub(c.deck.supported)/2)
+ }
+ pub fn mvp(&self)->Option<usize>{
+  let mut best:Option<(usize,u32)>=None;
+  for i in 0..self.cars.len(){
+   if self.duel&&i%5!=0{continue;}
+   let score=self.contribution_score(i);
+   if best.is_none_or(|(slot,top)|score>top||(score==top&&i<slot)){best=Some((i,score));}
+  }
+  best.map(|(slot,_)|slot)
+ }
  fn offer(&mut self,i:usize){let c=&mut self.cars[i];if c.choices.is_empty()&&c.xp>=3{if c.upgrades==2&&c.weapon==Weapon::Stock{c.choices=vec![Upgrade::Bumper,Upgrade::Pulse,Upgrade::Hook];c.xp-=3;return;}if c.upgrades==3{c.choices=vec![Upgrade::EquipCannon,Upgrade::EquipRescue,Upgrade::EquipRelay];c.xp-=3;return;}if c.upgrades==5&&c.armor==Armor::Stock{c.choices=vec![Upgrade::Composite,Upgrade::Anchor,Upgrade::Reactive];c.xp-=3;return;}let track=c.upgrades as usize%2;let mut options:Vec<_>=Upgrade::ALL.into_iter().filter(|u|u.index()/4==track&&c.ranks[u.index()]<3).collect();if options.is_empty(){options=Upgrade::ALL.into_iter().filter(|u|c.ranks[u.index()]<3).collect();}if options.is_empty(){c.xp=0;return;}let n=(self.seed.wrapping_add(self.tick as u64*13).wrapping_add((i%5)as u64*31).wrapping_add(((i/5+(self.seed as usize&1))%2)as u64*17)%options.len()as u64)as usize;options.rotate_left(n);options.truncate(3);c.choices=options;c.xp-=3;}}
  fn orb_claim_rank(&self,racer:usize,orb:usize)->usize{
   let c=&self.cars[racer];let target=self.orbs[orb].p;let own=(target-c.p).len();
@@ -106,8 +143,8 @@ impl World{
   }else{
    let progress=c.v.dot(radial);
    let retreat=(r>R*0.60&&progress<1.0&&c.cd[0]>60&&c.energy<45.)||(r>R*0.77&&progress<0.5&&c.cd[0]>60);
-   if retreat{aim=radial*(-1.);}else{let offset=(salt*0.03+phase*0.15).sin()*0.20;aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
-   boost=!retreat&&r>R*0.48&&r<R&&progress>2.2&&c.heading.dot(radial)>0.70;
+   if retreat{aim=radial*(-1.);}else{let drift_setup=c.drift_charge<0.82&&r>R*0.35&&r<R*0.78&&progress>1.2;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
+   boost=!retreat&&r>R*0.48&&r<R&&c.heading.dot(radial)>0.70&&(progress>2.2||c.drift_charge>=0.82);
    hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=enemy.is_some_and(|o|(o.p-c.p).len()<if c.weapon==Weapon::Pulse{6.3}else{5.}&&(o.p-c.p).unit().dot(c.heading)>0.4);
    if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}if !tow&&matches!(c.role,Role::Nemesis)&&self.counts()[1-c.team]>=3{if let Some((j,e))=self.cars.iter().enumerate().filter(|(_,o)|o.team!=c.team&&o.outside&&(o.p-c.p).len()<12.&&o.p.len()>r+2.&&(c.p-o.p).dot(o.p.unit())< -1.).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())){hostile=true;tactical_target=Some(j);turret_target=Some((e.p-c.p).unit());}}
   }
@@ -154,13 +191,14 @@ impl World{
   if c.upgrades>before{c.deck.grant();}
   c.choices.clear();
  }
- pub fn step(&mut self,inputs:[Input;10]){if self.result.is_some(){return;}self.tick+=1;let overtime=(self.tick.saturating_sub(60*100)as f32/(60.*80.)).min(3.);
+ pub fn step(&mut self,inputs:[Input;10]){if self.result.is_some(){return;}self.tick+=1;let overtime=(self.tick.saturating_sub(60*100)as f32/(60.*80.)).min(3.);let drafting=self.drafting_mask();
  for i in 0..10 {
   let a=inputs[i];
   let c=&mut self.cars[i];
+  c.drafting=drafting[i];if drafting[i]{c.draft_ticks=c.draft_ticks.saturating_add(1);}
   Self::apply_upgrade(c,a.choice);
 
- for cd in &mut c.cd{*cd=cd.saturating_sub(1);}c.shield=c.shield.saturating_sub(1);let recovering=c.stun==1;c.stun=c.stun.saturating_sub(1);if recovering{c.hp=65.;}c.ram_window=c.ram_window.saturating_sub(1);c.item_cd=c.item_cd.saturating_sub(1);c.grip_ticks=c.grip_ticks.saturating_sub(1);c.smoke_ticks=c.smoke_ticks.saturating_sub(1);if a.ping&&self.tick>=c.ping_until{c.ping_until=self.tick+300;}if a.extra[1]&&c.supplies[1]>0&&c.item_cd==0&&c.stun>0{c.supplies[1]-=1;c.stun=0;c.hp=c.hp.max(50.);c.item_cd=300;self.items_used+=1;}c.energy=(c.energy+DT*if c.outside{3.}else{4.5+2.0*overtime}).min(c.capacity());if c.stun==0&&c.item_cd==0{if a.repair&&c.repair>0&&c.hp<100.{c.repair-=1;c.hp=(c.hp+35.).min(100.);c.item_cd=300;self.items_used+=1;}else if a.nitro&&c.nitro>0&&c.energy<c.capacity()-5.{c.nitro-=1;c.energy=(c.energy+35.).min(c.capacity());c.item_cd=300;self.items_used+=1;}else if a.extra[0]&&c.supplies[0]>0{c.supplies[0]-=1;c.grip_ticks=240;c.item_cd=300;self.items_used+=1;}else if a.extra[3]&&c.supplies[3]>0{c.supplies[3]-=1;c.smoke_ticks=180;c.item_cd=300;self.items_used+=1;}}
+ for cd in &mut c.cd{*cd=cd.saturating_sub(1);}c.shield=c.shield.saturating_sub(1);let recovering=c.stun==1;c.stun=c.stun.saturating_sub(1);if recovering{c.hp=65.;}c.ram_window=c.ram_window.saturating_sub(1);c.item_cd=c.item_cd.saturating_sub(1);c.grip_ticks=c.grip_ticks.saturating_sub(1);c.smoke_ticks=c.smoke_ticks.saturating_sub(1);if a.ping&&self.tick>=c.ping_until{c.ping_until=self.tick+300;}if a.extra[1]&&c.supplies[1]>0&&c.item_cd==0&&c.stun>0{c.supplies[1]-=1;c.stun=0;c.hp=c.hp.max(50.);c.item_cd=300;self.items_used+=1;}c.energy=(c.energy+DT*if c.outside{3.}else{4.5+2.0*overtime+if drafting[i]{0.75}else{0.}}).min(c.capacity());if c.stun==0&&c.item_cd==0{if a.repair&&c.repair>0&&c.hp<100.{c.repair-=1;c.hp=(c.hp+35.).min(100.);c.item_cd=300;self.items_used+=1;}else if a.nitro&&c.nitro>0&&c.energy<c.capacity()-5.{c.nitro-=1;c.energy=(c.energy+35.).min(c.capacity());c.item_cd=300;self.items_used+=1;}else if a.extra[0]&&c.supplies[0]>0{c.supplies[0]-=1;c.grip_ticks=240;c.item_cd=300;self.items_used+=1;}else if a.extra[3]&&c.supplies[3]>0{c.supplies[3]-=1;c.smoke_ticks=180;c.item_cd=300;self.items_used+=1;}}
  let d=if c.stun==0&&a.drive.x.is_finite()&&a.drive.z.is_finite(){a.drive.cap(1.)}else{V::default()};if d.len()>0.05{let current=c.heading.z.atan2(c.heading.x);let target=d.z.atan2(d.x);let turn=(target-current+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=current+turn.clamp(-0.075,0.075);c.heading=V::new(angle.cos(),angle.sin());}
  let(_,power,max)=c.role.stats();let g=gradient(c.p);let metric=1.+g.dot(g);let lateral=c.v-c.heading*c.v.dot(c.heading);
  // Friction-limited drive, tangent projection, slope gravity and centripetal constraint.
@@ -173,7 +211,27 @@ impl World{
  let side=if c.p.len()>=R{2.4}else{0.32+0.08*c.ranks[1]as f32};
  let acceleration=force+gravity-lateral*side-c.v*if d.len()<0.05&&c.outside{3.0}else{0.065};
  c.v=c.v+acceleration*DT;
- if c.stun==0&&a.boost&&c.cd[0]==0&&c.energy>=28.{c.energy-=28.;c.cd[0]=if c.role==Role::Phantom{360}else{420};c.v=c.v+tangent_impulse(c.p,c.heading,4.0+1.5*c.ranks[4]as f32+overtime*1.2);}
+ let speed_before_boost=surface_speed(c.p,c.v);let forward_speed=c.v.dot(c.heading);
+ let lateral_speed=(c.v-c.heading*forward_speed).len();let slip_ratio=(lateral_speed/speed_before_boost.max(0.5)).clamp(0.,1.);
+ let drift_window=c.stun==0&&!c.outside&&c.p.len()<R*0.98&&speed_before_boost>=5.0&&forward_speed.abs()>=2.0&&slip_ratio>=0.28;
+ if drift_window{
+  let role_factor=match c.role{Role::Phantom=>1.15,Role::Titan=>0.90,_=>1.0};
+  let draft_factor=if drafting[i]{1.20}else{1.0};
+  c.drift_charge=(c.drift_charge+DT*(0.12+slip_ratio*0.42)*role_factor*draft_factor).min(1.0);
+ }else if !(a.boost&&c.cd[0]==0&&c.energy>=28.){
+  let decay=if c.outside||c.stun>0{0.90}else if drafting[i]{0.20}else{0.40};
+  c.drift_charge=(c.drift_charge-DT*decay).max(0.0);
+ }
+ if c.stun==0&&a.boost&&c.cd[0]==0&&c.energy>=28.{
+  let charge=c.drift_charge;let perfect=charge>=0.82;
+  c.energy-=28.;
+  let base_cooldown=if c.role==Role::Phantom{360u32}else{420u32};
+  c.cd[0]=if perfect{base_cooldown.saturating_sub(45)}else{base_cooldown};
+  if perfect{c.energy=(c.energy+4.).min(c.capacity());c.perfect_drifts=c.perfect_drifts.saturating_add(1);c.perfect_drift_until=self.tick+36;}
+  let impulse=4.0+1.5*c.ranks[4]as f32+overtime*1.2+1.6*charge;
+  c.v=c.v+tangent_impulse(c.p,c.heading,impulse);
+  c.drift_charge=0.;
+ }
  if c.stun==0&&a.ram&&c.cd[1]==0&&c.energy>=20.{c.energy-=20.;c.cd[1]=360;c.ram_window=24;c.v=c.v+tangent_impulse(c.p,c.heading,if c.role==Role::Titan{3.5}else{2.4}+1.0*c.ranks[5]as f32);}
  if c.stun==0&&a.shield&&c.cd[2]==0&&c.energy>=18.{c.energy-=18.;c.cd[2]=300;c.shield=90+24*c.ranks[6]as u32+if c.role==Role::Titan{30}else{0}+if c.armor==Armor::Reactive{30}else{0};}
  let speed=surface_speed(c.p,c.v);let cap=max+2.*c.ranks[0]as f32+overtime*3.;if speed>cap{c.v=c.v*(cap/speed);}
@@ -199,7 +257,7 @@ impl World{
   let crystal=self.orbs.iter().filter(|o|o.ready<=self.tick).min_by(|a,b|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())).map(|o|(o.p-c.p).unit()).unwrap_or(tangent);let dirs=[radial,(radial+tangent*0.62).unit(),(radial-tangent*0.62).unit(),toward,(toward+radial*0.48).unit(),crystal,tangent,radial*(-1.)];
   dirs.into_iter().map(|drive|{
    let attack=distance<10.0&&drive.dot(toward)>0.42;let pressure=aggression.clamp(0.,1.);let stuck=!c.outside&&c.p.len()>R*0.55&&c.p.len()<SAFE&&c.v.dot(radial)<1.2&&c.grip_ticks<30;let mut extra=[false;4];extra[0]=stuck&&c.supplies[0]>0;extra[1]=c.stun>0&&c.supplies[1]>0&&c.item_cd==0;extra[3]=distance<8.0&&c.supplies[3]>0&&c.smoke_ticks<45&&c.item_cd==0;let choice=if c.choices.is_empty(){None}else{Some(c.choices.iter().position(|u|match c.role{Role::Ares|Role::Titan=>matches!(u,Upgrade::EquipCannon|Upgrade::Bumper|Upgrade::Anchor|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Phantom|Role::Nemesis=>matches!(u,Upgrade::EquipRelay|Upgrade::Pulse|Upgrade::Reactive|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine),Role::Hephaestus=>matches!(u,Upgrade::EquipRescue|Upgrade::Hook|Upgrade::Composite|Upgrade::Grip|Upgrade::Boost|Upgrade::Engine)}).unwrap_or(0))};let(swap,forge,fuse)=if c.deck.edit_cd==0{c.deck.bot_edit(c.role)}else{(None,None,None)};
-   Input{drive,boost:c.cd[0]==0&&c.energy>=28.&&(drive.dot(radial)>0.55||(attack&&pressure>0.45)),ram:attack&&c.cd[1]==0&&c.energy>=20.&&pressure>0.25,shield:distance<7.5&&c.cd[2]==0&&c.energy>=18.,tow_enemy:distance<12.&&c.cd[3]==0&&c.energy>=22.&&drive.dot(toward)>0.35,repair:c.hp<48.&&c.repair>0&&c.item_cd==0,nitro:c.energy<28.&&c.nitro>0&&c.item_cd==0,extra,choice,swap,forge,fuse,target:Some(opponent),aim:Some(toward),..Default::default()}
+   Input{drive,boost:c.cd[0]==0&&c.energy>=28.&&(drive.dot(radial)>0.55||(attack&&pressure>0.45)||c.drift_charge>=0.82&&drive.dot(radial)>0.78),ram:attack&&c.cd[1]==0&&c.energy>=20.&&pressure>0.25,shield:distance<7.5&&c.cd[2]==0&&c.energy>=18.,tow_enemy:distance<12.&&c.cd[3]==0&&c.energy>=22.&&drive.dot(toward)>0.35,repair:c.hp<48.&&c.repair>0&&c.item_cd==0,nitro:c.energy<28.&&c.nitro>0&&c.item_cd==0,extra,choice,swap,forge,fuse,target:Some(opponent),aim:Some(toward),..Default::default()}
   }).collect()
  }
  fn duel_value(&self,plan:u8,aggression:f32)->f32{
@@ -217,7 +275,7 @@ impl World{
   let mut out=self.bot(i);let c=&self.cars[i];let pressure=aggression.clamp(0.,1.);let side=(c.team+(self.seed as usize&1))%2;let salt=(self.seed.wrapping_mul(97).wrapping_add((i%5)as u64*73).wrapping_add(side as u64*191)%997)as f32;
   let selected=focus.filter(|j|*j<self.cars.len()&&*j!=i);
   match plan{
-   0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();out.drive=(radial*0.82+momentum*0.18).unit();out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.);}},
+   0=>{if !c.outside{let radial=if c.p.len()>0.1{c.p.unit()}else{c.heading};let momentum=c.v.unit();out.drive=(radial*0.82+momentum*0.18).unit();out.tow=false;out.tow_enemy=false;out.boost=out.boost||(c.p.len()>R*0.48&&c.v.dot(radial)>2.0&&c.heading.dot(radial)>0.72&&c.energy>42.)||(c.drift_charge>=0.82&&c.heading.dot(radial)>0.78&&c.energy>42.);}},
    1|6=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team&&self.cars[*j].outside).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team&&e.outside&&e.p.len()<LIMIT-1.).max_by(|(_,a),(_,b)|(a.p.len()-a.hp*0.02).total_cmp(&(b.p.len()-b.hp*0.02))).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let goal=Self::intercept_point(e.p);let radial=e.p.unit();let hit=delta.unit();let tangent=V::new(-radial.z,radial.x);let flank=if (c.p-e.p).dot(tangent)>=0.{1.}else{-1.};let approach=if distance<6.{goal+tangent*(4.0*flank)}else{goal};out.drive=(approach-c.p-c.v*0.22).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=distance<12.+2.*c.ranks[7]as f32&&pressure>0.28;out.boost=out.boost||(distance<8.&&distance>3.2&&c.heading.dot(hit)>0.78&&pressure>0.55&&c.energy>40.);}},
    2=>{let enemy=selected.filter(|j|self.cars[*j].team!=c.team).or_else(||self.cars.iter().enumerate().filter(|(_,e)|e.team!=c.team).min_by(|(_,a),(_,b)|{let score=|e:&Racer|(e.p-c.p).len()-e.p.len().min(SAFE)*0.035+e.hp*0.015+if e.shield>0{3.0}else{0.};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=enemy{let e=&self.cars[j];let delta=e.p-c.p;let distance=delta.len();let hit=delta.unit();out.drive=(e.p+e.v*0.18-c.p).unit();out.aim=Some(hit);out.target=Some(j);out.tow=false;out.tow_enemy=e.outside&&distance<12.+2.*c.ranks[7]as f32&&pressure>0.32;out.shield=out.shield||(distance<7.5&&pressure>0.45&&c.cd[2]==0&&c.energy>=18.);out.boost=out.boost||(distance>4.&&distance<11.&&c.heading.dot(hit)>0.76&&pressure>0.62&&c.energy>40.);}},
    3=>{let ally=selected.filter(|j|self.cars[*j].team==c.team&&self.needs_help(*j)).or_else(||self.cars.iter().enumerate().filter(|(j,a)|*j!=i&&a.team==c.team&&self.needs_help(*j)).max_by(|(_,a),(_,b)|{let score=|x:&Racer|if x.stun>0{100.+x.p.len()}else{100.-x.hp+x.p.len()*0.4};score(a).total_cmp(&score(b))}).map(|(j,_)|j));if let Some(j)=ally{let a=&self.cars[j];let distance=(a.p-c.p).len();out.target=Some(j);out.tow_enemy=false;if c.outside&&!a.outside{out.tow=distance<16.&&pressure>0.2;}else if !c.outside&&!a.outside{out.drive=(a.p-c.p-c.v*0.12).unit();}if c.p.len()>a.p.len()+2.&&distance<9.5{out.aim=Some((a.p-c.p).unit());}}},
@@ -280,4 +338,51 @@ impl World{
 #[test]fn repulsor_hits_enemy_in_cone_not_ally(){let mut w=world();for i in 0..10{w.cars[i].p=V::new(-20.,(i as f32-5.)*4.);}w.cars[0].p=V::new(5.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[0].weapon=Weapon::Pulse;w.cars[5].p=V::new(10.,0.);w.cars[1].p=V::new(9.,4.);let mut a=[Input::default();10];a[0].ram=true;w.step(a);assert!(w.weapon_hits>0);assert!(w.cars[5].v.x>0.);assert!(w.cars[1].v.x.abs()<0.1);}
 #[test]fn downhill_gravity(){let mut w=world();w.cars[0].p=V::new(25.,0.);w.step([Input::default();10]);assert!(w.cars[0].v.x<0.);}
 #[test]fn deterministic_finite(){let mut a=world();let mut b=world();for _ in 0..1800{a.bot_step();b.bot_step();}assert_eq!(a.counts(),b.counts());for (x,y) in a.cars.iter().zip(&b.cars){assert_eq!(x.p,y.p);assert!(x.p.x.is_finite()&&x.p.z.is_finite());}}
+#[test]fn drafting_requires_a_same_team_leader_ahead_and_matching_velocity(){
+ let mut w=world();for i in 2..10{w.cars[i].p=V::new(-40.,i as f32*8.);}
+ w.cars[0].p=V::new(0.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[0].v=V::new(8.,0.);
+ w.cars[1].p=V::new(5.,0.);w.cars[1].heading=V::new(1.,0.);w.cars[1].v=V::new(8.,0.);
+ let mask=w.drafting_mask();assert!(mask[0]);assert!(!mask[1]);
+ w.cars[1].team=1;assert!(!w.drafting_mask()[0]);
+}
+#[test]fn drafting_builds_a_team_convoy_without_a_combat_buff(){
+ let mut w=world();for i in 2..10{w.cars[i].p=V::new(-40.,i as f32*8.);}
+ w.cars[0].p=V::new(0.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[0].v=V::new(8.,0.);
+ w.cars[1].p=V::new(5.,0.);w.cars[1].heading=V::new(1.,0.);w.cars[1].v=V::new(8.,0.);
+ w.step([Input::default();10]);assert!(w.cars[0].drafting);assert_eq!(w.cars[0].draft_ticks,1);assert!(!w.cars[1].drafting);
+}
+#[test]fn drift_charge_rewards_controlled_lateral_slip_not_straight_speed(){
+ let mut w=world();for i in 1..10{w.cars[i].p=V::new(-40.,i as f32*8.);}
+ w.cars[0].p=V::default();w.cars[0].heading=V::new(1.,0.);w.cars[0].v=V::new(7.,5.);
+ w.step([Input::default();10]);assert!(w.cars[0].drift_charge>0.0);
+ let mut straight=world();for i in 1..10{straight.cars[i].p=V::new(-40.,i as f32*8.);}
+ straight.cars[0].p=V::default();straight.cars[0].heading=V::new(1.,0.);straight.cars[0].v=V::new(8.,0.);
+ straight.step([Input::default();10]);assert_eq!(straight.cars[0].drift_charge,0.0);
+}
+#[test]fn perfect_drift_slingshot_consumes_charge_and_rewards_timing(){
+ let mut charged=world();let mut plain=world();
+ for w in [&mut charged,&mut plain]{for i in 1..10{w.cars[i].p=V::new(-40.,i as f32*8.);}w.cars[0].p=V::default();w.cars[0].heading=V::new(1.,0.);w.cars[0].energy=100.;}
+ charged.cars[0].drift_charge=1.0;
+ let mut input=[Input::default();10];input[0].boost=true;
+ charged.step(input);plain.step(input);
+ assert_eq!(charged.cars[0].perfect_drifts,1);assert_eq!(charged.cars[0].drift_charge,0.);
+ assert_eq!(charged.cars[0].cd[0],375);assert_eq!(plain.cars[0].cd[0],420);
+ assert!(charged.cars[0].v.x>plain.cars[0].v.x+1.4);
+ assert!(charged.cars[0].energy>plain.cars[0].energy+3.9);
+ assert!(charged.cars[0].perfect_drift_until>charged.tick);
+}
+#[test]fn bot_releases_a_ready_drift_when_radial_alignment_is_safe(){
+ let mut w=world();w.tick=60*60;let c=&mut w.cars[0];c.p=V::new(25.,0.);c.v=V::new(1.8,0.);c.heading=V::new(1.,0.);c.drift_charge=0.9;c.energy=80.;c.cd[0]=0;
+ assert!(w.bot(0).boost);
+}
+#[test]fn contribution_score_and_mvp_reward_real_teamplay(){
+ let mut w=world();w.cars[2].pushes_out=2;w.cars[2].knocks_in=1;w.cars[2].assists=1;w.cars[2].perfect_drifts=2;w.cars[2].deck.linked=1;
+ w.cars[7].deck.shots=20;assert!(w.contribution_score(2)>w.contribution_score(7));assert_eq!(w.mvp(),Some(2));
+}
+#[test]fn old_serialized_worlds_default_new_drift_and_draft_fields(){
+ let mut value=serde_json::to_value(world()).unwrap();
+ for car in value["cars"].as_array_mut().unwrap(){let object=car.as_object_mut().unwrap();object.remove("drafting");object.remove("draft_ticks");object.remove("drift_charge");object.remove("perfect_drifts");object.remove("perfect_drift_until");}
+ let restored:World=serde_json::from_value(value).unwrap();assert!(restored.cars.iter().all(|c|!c.drafting&&c.draft_ticks==0&&c.drift_charge==0.&&c.perfect_drifts==0&&c.perfect_drift_until==0));
+}
+
 }
