@@ -15,8 +15,9 @@ impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ar
  fn free(&self)->Option<usize>{[0,5,1,6,2,7,3,8,4,9].into_iter().find(|&i|self.seats[i].token.is_empty())}
  fn humans(&self)->usize{self.seats.iter().filter(|s|s.connected).count()}
  fn bot_slots(&self)->[bool;10]{let now=Instant::now();std::array::from_fn(|i|{let s=&self.seats[i];!(s.connected&&s.last.is_some_and(|t|now.duration_since(t)<Duration::from_secs(2)))})}
+ fn team_bot_slots(&self,bot_slots:&[bool;10],team:usize)->[bool;10]{std::array::from_fn(|i|bot_slots[i]&&self.world.cars[i].team==team)}
  fn tick(&mut self){if !self.started{self.started=self.humans()==10||(!self.ranked&&self.born.elapsed()>=WAIT);if !self.started{return;}}if self.world.result.is_some(){if self.ended.is_none(){self.ended=Some(Instant::now());}return;}
- let bot_slots=self.bot_slots();for team in 0..2{let team_slots:[bool;10]=std::array::from_fn(|i|bot_slots[i]&&self.world.cars[i].team==team);self.agents[team].update(&self.world,&team_slots,team);}
+ let bot_slots=self.bot_slots();for team in 0..2{let team_slots=self.team_bot_slots(&bot_slots,team);self.agents[team].update(&self.world,&team_slots,team);}
  let directives:[Option<Directive>;10]=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agents[self.world.cars[i].team].directive_for(i,self.world.tick))});
  let world=&self.world;let seats=&mut self.seats;let inputs=std::array::from_fn(|i|{if bot_slots[i]{if let Some(d)=directives[i]{world.bot_directed(i,d.plan,d.aggression,d.target)}else{world.bot(i)}}else{let s=&mut seats[i];let a=s.pending;s.pending=Input{drive:a.drive,aim:a.aim,..Default::default()};a}});self.world.step(inputs);}
 }
@@ -208,6 +209,7 @@ mod agent_bridge_tests{
   assert_eq!(directive.directive.plan,3);
   assert_eq!(directive.expires_tick,300);
  }
+ #[test]fn server_agent_masks_are_isolated_by_team(){let room=Room::new(17,false);let bots=room.bot_slots();for team in 0..2{let mask=room.team_bot_slots(&bots,team);assert_eq!(mask.iter().filter(|value|**value).count(),5);for slot in 0..10{if mask[slot]{assert_eq!(room.world.cars[slot].team,team);}else if room.world.cars[slot].team==team{assert!(!mask[slot]);}}}}
  #[test]fn server_tick_keeps_native_simulation_running_without_external_provider(){
   let mut room=Room::new(13,false);room.started=true;
   room.tick();
