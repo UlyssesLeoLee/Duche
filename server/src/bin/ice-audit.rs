@@ -4,7 +4,7 @@ fn main(){
  let mut wins=[0;3];let mut unresolved=0;let mut rescue=0;let mut pushes=0;let mut pushed_out=0;let mut knocked_in=0;let mut items=0;let mut hits=0;let mut forged=0;let mut fused=0;let mut linked=0;let mut supported=0;let mut drafted_ticks=0u64;let mut perfect_drifts=0u64;let mut builds=std::collections::BTreeSet::new();let mut durations=Vec::new();let mut best=BTreeMap::<String,World>::new();let mut best_score=0;
  for seed in 1..=50{let mut w=World::new(seed,Role::ALL[seed as usize%5]);let mut shots=BTreeMap::new();
  for _ in 0..60*360{
-  w.bot_step();assert!(w.cars.iter().all(|c|c.p.x.is_finite()&&c.p.z.is_finite()&&c.energy>=0.));
+  w.bot_step();assert!(w.cars.iter().all(|c|c.p.x.is_finite()&&c.p.z.is_finite()&&c.energy>=0.&&c.drift_charge.is_finite()&&(0.0..=1.0).contains(&c.drift_charge)));
   if w.tick==120{shots.insert("opening".to_string(),w.clone());}
   if w.tick>=60*50&&w.result.is_none(){shots.entry("contest".to_string()).or_insert_with(||w.clone());}
   if w.tick>=60*118&&w.result.is_none(){shots.entry("perimeter".to_string()).or_insert_with(||w.clone());}

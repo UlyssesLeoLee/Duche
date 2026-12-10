@@ -213,7 +213,7 @@ impl World{
  c.v=c.v+acceleration*DT;
  let speed_before_boost=surface_speed(c.p,c.v);let forward_speed=c.v.dot(c.heading);
  let lateral_speed=(c.v-c.heading*forward_speed).len();let slip_ratio=(lateral_speed/speed_before_boost.max(0.5)).clamp(0.,1.);
- let drift_window=c.stun==0&&!c.outside&&c.p.len()<R*0.98&&speed_before_boost>=5.0&&forward_speed.abs()>=2.0&&slip_ratio>=0.28;
+ let drift_window=c.stun==0&&!c.outside&&c.p.len()<R*0.98&&speed_before_boost>=5.0&&forward_speed>=2.0&&slip_ratio>=0.28;
  if drift_window{
   let role_factor=match c.role{Role::Phantom=>1.15,Role::Titan=>0.90,_=>1.0};
   let draft_factor=if drafting[i]{1.20}else{1.0};
@@ -358,6 +358,10 @@ impl World{
  let mut straight=world();for i in 1..10{straight.cars[i].p=V::new(-40.,i as f32*8.);}
  straight.cars[0].p=V::default();straight.cars[0].heading=V::new(1.,0.);straight.cars[0].v=V::new(8.,0.);
  straight.step([Input::default();10]);assert_eq!(straight.cars[0].drift_charge,0.0);
+}
+#[test]fn drift_charge_requires_forward_motion_and_stops_outside_the_bowl(){
+ let mut reverse=world();for i in 1..10{reverse.cars[i].p=V::new(-40.,i as f32*8.);}reverse.cars[0].p=V::default();reverse.cars[0].heading=V::new(1.,0.);reverse.cars[0].v=V::new(-7.,5.);reverse.step([Input::default();10]);assert_eq!(reverse.cars[0].drift_charge,0.);
+ let mut outside=world();for i in 1..10{outside.cars[i].p=V::new(-40.,i as f32*8.);}outside.cars[0].p=V::new(SAFE+1.,0.);outside.cars[0].outside=true;outside.cars[0].heading=V::new(1.,0.);outside.cars[0].v=V::new(7.,5.);outside.step([Input::default();10]);assert_eq!(outside.cars[0].drift_charge,0.);
 }
 #[test]fn perfect_drift_slingshot_consumes_charge_and_rewards_timing(){
  let mut charged=world();let mut plain=world();
