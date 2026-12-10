@@ -116,3 +116,11 @@ PowerShell configuration example:
 `$env:DUCHE_AI_MODEL = "YOUR_MODEL_ID"`
 `cargo run -p nemesis-client -- --ice`
 For a provider that already exposes the full chat-completions URL, set DUCHE_AI_BASE_URL to that URL. Keep credentials in environment variables or a secret manager; never commit them. In online multiplayer, AI execution remains server-authoritative and is a separate integration step; do not put a model key in a public game client.
+
+
+### External agent response contract
+For 5v5, the custom endpoint receives a JSON observation as the user message and must return the following JSON object in `choices[0].message.content`. It must contain exactly one directive for each NPC slot 1–9; incomplete or duplicate slot sets are rejected and the native AI takes over. Slot 0 is reserved for the local human. Targets are slot IDs, not coordinates.
+```json
+{"agents":[{"slot":1,"plan":"rescue","aggression":0.8,"target_slot":2},{"slot":2,"plan":"intercept","aggression":0.7,"target_slot":7},{"slot":3,"plan":"attack","aggression":0.6,"target_slot":8},{"slot":4,"plan":"gather","aggression":0.5},{"slot":5,"plan":"escape","aggression":0.4},{"slot":6,"plan":"defend","aggression":0.7,"target_slot":4},{"slot":7,"plan":"adaptive","aggression":0.6},{"slot":8,"plan":"rescue","aggression":0.8,"target_slot":9},{"slot":9,"plan":"intercept","aggression":0.9,"target_slot":5}]}
+```
+The endpoint is polled asynchronously every five simulated seconds in local 5v5 and every twelve seconds in 1v1. The model is not called for each physics frame. In network multiplayer the client does not call the external model; authoritative server-side agent hosting must be configured separately.
