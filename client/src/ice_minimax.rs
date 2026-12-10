@@ -6,7 +6,7 @@ use serde_json::{json,Value};
 
 #[derive(Clone,Copy,Debug)]
 pub struct Directive{pub plan:u8,pub aggression:f32}
-impl Default for Directive{fn default()->Self{Self{plan:5,aggression:0.58}}}
+impl Default for Directive{fn default()->Self{Self{plan:5,aggression:0.72}}}
 struct Reply{directive:Option<Directive>,status:String}
 
 #[derive(Resource)]
@@ -94,7 +94,7 @@ fn request(client:&reqwest::blocking::Client,base:&str,key:&str,model:&str,obser
  let start=content.find('{').ok_or_else(||"INVALID JSON".to_string())?;let end=content.rfind('}').ok_or_else(||"INVALID JSON".to_string())?;
  let value:Value=serde_json::from_str(&content[start..=end]).map_err(|_|"INVALID JSON".to_string())?;
  let plan=match value["plan"].as_str().unwrap_or("adaptive").to_ascii_lowercase().as_str(){"escape"=>0,"intercept"=>1,"attack"=>2,"recover"=>3,"orbit"=>4,_=>5};
- let aggression=value["aggression"].as_f64().unwrap_or(0.58).clamp(0.,1.)as f32;
+ let aggression=value["aggression"].as_f64().unwrap_or(0.72).clamp(0.,1.)as f32;
  Ok(Directive{plan,aggression})
 }
 
