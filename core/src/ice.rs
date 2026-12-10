@@ -143,7 +143,7 @@ impl World{
   }else{
    let progress=c.v.dot(radial);
    let retreat=(r>R*0.60&&progress<1.0&&c.cd[0]>60&&c.energy<45.)||(r>R*0.77&&progress<0.5&&c.cd[0]>60);
-   if retreat{aim=radial*(-1.);}else{let drift_setup=c.drift_charge<0.82&&r>R*0.35&&r<R*0.78&&progress>1.2;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}
+   if retreat{aim=radial*(-1.);}else{let draft_leader=self.cars.iter().enumerate().filter_map(|(j,o)|{if j==i||o.team!=c.team||o.outside||o.stun>0||o.v.dot(o.heading)<3.5||o.p.len()<=r+1.5||o.heading.dot(radial)<0.65{return None;}let delta=o.p-c.p;let distance=delta.len();let ahead=delta.dot(radial)/distance.max(0.1);if !(4.0..=14.0).contains(&distance)||ahead<0.55||radial.dot(o.p.unit())<0.75||c.heading.dot(o.heading)<0.55{return None;}Some((o,distance))}).min_by(|a,b|a.1.total_cmp(&b.1));if c.drift_charge<0.82{if let Some((leader,distance))=draft_leader{if distance>7.5{let follow=leader.p-leader.heading*5.5;aim=(follow-c.p-c.v*0.25).unit();}else{aim=leader.heading;}}else{let drift_setup=r>R*0.35&&r<R*0.78&&progress>1.2;let offset=(salt*0.03+phase*1.10).sin()*if drift_setup{0.42}else{0.20};aim=(radial+V::new(-radial.z,radial.x)*offset).unit();}}else{aim=radial;}}
    boost=!retreat&&r>R*0.48&&r<R&&c.heading.dot(radial)>0.70&&(progress>2.2||c.drift_charge>=0.82);
    hostile=!tow&&matches!(c.role,Role::Nemesis)&&outside_enemy.is_some_and(|o|(o.p-c.p).len()<10.&&r<o.p.len()-3.);ram=enemy.is_some_and(|o|(o.p-c.p).len()<if c.weapon==Weapon::Pulse{6.3}else{5.}&&(o.p-c.p).unit().dot(c.heading)>0.4);
    if matches!(c.role,Role::Hephaestus|Role::Nemesis){tow=ally.is_some_and(|(_,a)|r>a.p.len()+3.&&(a.p-c.p).len()<12.);}if !tow&&matches!(c.role,Role::Nemesis)&&self.counts()[1-c.team]>=3{if let Some((j,e))=self.cars.iter().enumerate().filter(|(_,o)|o.team!=c.team&&o.outside&&(o.p-c.p).len()<12.&&o.p.len()>r+2.&&(c.p-o.p).dot(o.p.unit())< -1.).min_by(|(_,a),(_,b)|(a.p-c.p).len().total_cmp(&(b.p-c.p).len())){hostile=true;tactical_target=Some(j);turret_target=Some((e.p-c.p).unit());}}
@@ -374,6 +374,9 @@ impl World{
  assert!(charged.cars[0].v.x>plain.cars[0].v.x+1.4);
  assert!(charged.cars[0].energy>plain.cars[0].energy+3.9);
  assert!(charged.cars[0].perfect_drift_until>charged.tick);
+}
+#[test]fn bot_uses_a_forward_teammate_as_a_convoy_draft_target(){
+ let mut w=world();w.tick=60*60;for i in 2..10{w.cars[i].p=V::new(-40.,i as f32*8.);}w.cars[0].p=V::new(15.,0.);w.cars[0].v=V::new(4.,0.);w.cars[0].heading=V::new(1.,0.);w.cars[1].p=V::new(24.,7.);w.cars[1].heading=w.cars[1].p.unit();w.cars[1].v=w.cars[1].heading*4.;let action=w.bot(0);assert!(action.drive.z>0.25,"bot should aim for the teammate slipstream, got {:?}",action.drive);
 }
 #[test]fn bot_releases_a_ready_drift_when_radial_alignment_is_safe(){
  let mut w=world();w.tick=60*60;let c=&mut w.cars[0];c.p=V::new(25.,0.);c.v=V::new(1.8,0.);c.heading=V::new(1.,0.);c.drift_charge=0.9;c.energy=80.;c.cd[0]=0;
