@@ -14,4 +14,6 @@ Implemented weapon families include Scattergun (0.8–9 m), Auto Cannon (5–24 
 
 The complete competitor study, combat loop, weapon catalogue, counterplay matrix, build archetypes, balance constraints and acceptance tests are documented in [docs/DISTANCE_MOBA_DESIGN.md](docs/DISTANCE_MOBA_DESIGN.md).
 
+Ordered equipment supports emergent chains: Primer amplification, Relay range/cadence, Magnet/Harpoon/EMP setup into a marked follow-up weapon, Repair→Rescue extraction and Rescue→Repair sustain. Local and external AI observations expose active synergy and combo-mark state; the rack HUD reports active links and explains setup cards.
+
 **Balance note:** these are first-pass tuning values, not a final ranked balance claim. Full map occlusion, destructible cover, dedicated weapon meshes/VFX, ranked telemetry and human playtests remain open acceptance work.

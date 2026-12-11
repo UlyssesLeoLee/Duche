@@ -69,7 +69,7 @@ Values are initial tuning targets, in metres and 60 Hz simulation ticks. They ar
 | EMP Pulse | 5–20 | 13 | 4.00 s | 1.0 + disruption | 3.5 m blast drains up to 18 energy, reduces drift charge and weakens drive for 1.5 s; no hard stun |
 | Hunter Drone | 10–30 | 21 | 5.00 s | 4.0 in 1.4 m blast | Slow guided hunter with bounded turning and finite life; can be outrun or broken by smoke |
 | Rescue Beam | 0–18 | 10 | 5.00 s | Ally pull / rescue attribution | Instant readable support beam; only eligible distressed allies |
-| Repair Beam | 0–18 | 10 | 3.00 s | Up to 9 HP and 3 energy | Instant ally-only support; cannot damage enemies |
+| Repair Beam | 0–18 | 10 | 3.00 s | 9 base HP, rank-scaled, plus 3 energy | Instant ally-only support; cannot damage enemies |
 
 ### Design constraints
 
@@ -122,10 +122,6 @@ Six slots are a sequence, not an unordered inventory. Current adjacency rules:
 - AI observations expose active_synergies and combo_mark; local and server tactical prompts reason about ordered chains rather than sorting by isolated DPS.
 
 
-- Primer before a weapon: +45% weapon damage at rank 1.
-- Relay before a weapon: +30% maximum range at rank 1.
-- Relay after a weapon: -25% cooldown at rank 1.
-- Magnet before a kinetic weapon: marks the target; the matching next-slot hit gains +25% impulse and +10% damage.
 - Equal-rank duplicate cards fuse into one higher-rank card; a fused card inherits the longer remaining cooldown.
 - Rank increases improve the selected card's weapon output; equipment order remains editable with a cooldown.
 
