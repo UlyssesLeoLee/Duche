@@ -147,7 +147,7 @@ The objective remains all five allies outside simultaneously. Combat assists are
 
 - The aim control remains independent of steering.
 - The equipment rack stays collapsible and ordered.
-- Expanded cards show minimum / maximum range, cooldown, effect and current rank.
+- Expanded cards show optimal range plus minimum / maximum range, cooldown and current rank; the target HUD reports current distance and too-close / in-range / out-of-range state.
 - The minimap shows the player's selected weapon range band.
 - Target HUD reports distance and whether the target is too close, in range or out of range.
 - Rail wind-up, mortar landing zones, mine arming state and guided-lock state need distinct visual cues.
