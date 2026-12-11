@@ -18,7 +18,7 @@ Copy-Item (Join-Path $bin 'ice-server.exe') $stage
 Copy-Item (Join-Path $root 'assets') $stage -Recurse
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
 Copy-Item (Join-Path $root 'packaging\windows\README.txt') $stage
-$compiler = Join-Path ENV_PF86 'Inno Setup 6\ISCC.exe'
+$compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $compiler)) {
   choco install innosetup --version=6.7.1 --yes --no-progress
   if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
