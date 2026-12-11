@@ -27,8 +27,9 @@ impl Player{
   let r:Reply=serde_json::from_slice(&read_frame(&mut reader,MAX_REPLY).unwrap().unwrap()).unwrap();
   match r{Reply::Joined{room,slot,token,..}=>Self{socket,reader,room,slot,token,seq:0},_=>panic!("join failed")}
  }
- fn snapshot(&mut self)->(bool,World){
-  self.seq+=1;write_frame(&mut self.socket,&Request::Input{seq:self.seq,input:Input::default()}).unwrap();
+ fn snapshot(&mut self)->(bool,World){self.command(Input::default())}
+ fn command(&mut self,input:Input)->(bool,World){
+  self.seq+=1;write_frame(&mut self.socket,&Request::Input{seq:self.seq,input}).unwrap();
   let r:Reply=serde_json::from_slice(&read_frame(&mut self.reader,MAX_REPLY).unwrap().unwrap()).unwrap();
   match r{Reply::Snapshot{room,ack,started,world,..}=>{
    assert_eq!(room,self.room);assert_eq!(ack,self.seq);assert_eq!(world.cars.len(),10);
@@ -69,6 +70,12 @@ fn authority_provider_faults_recovery_and_mcp_seat_ownership(){
  let second=Player::join(&addr,Some(room),None);let second_slot=second.slot;let resume=second.token.clone();drop(second);
  until(&mut human,20,|started,w|started&&w.tick>0);
  let online=until(&mut human,12,|_,_|{let s=api.state("duche.get_agent_status",room);has_status(&s,"SERVER AGENT ONLINE")&&s["provider_directives"].as_array().is_some_and(|x|x.len()==9)});
+ let roster=api.state("duche.get_agent_status",room);for d in roster["provider_directives"].as_array().unwrap(){let n=d["slot"].as_u64().unwrap();assert_ne!(n,slot as u64);assert_eq!(d["team"].as_u64(),Some(n/5));}
+ let rooms=api.call("duche.list_rooms",json!({}));assert_eq!(rooms["isError"],false);assert!(rooms["structuredContent"]["rooms"].as_array().unwrap().iter().any(|r|r["room_id"]==room));
+ let ready=until(&mut human,8,|_,w|{let c=&w.cars[slot];c.stun==0&&c.cd[0]==0&&c.energy>=28.});
+ human.command(Input{drive:ready.cars[slot].heading,boost:true,..Default::default()});
+ until(&mut human,4,|_,w|w.cars[slot].cd[0]>0);
+ human.command(Input{ram:true,..Default::default()});let (_,w)=human.snapshot();assert_eq!(w.cars[slot].ram_window,0);assert_eq!(w.cars[slot].cd[1],0);
  let obs=api.state("duche.observe_match",room);assert_eq!(obs["cars"].as_array().unwrap().len(),10);
  assert!(!obs["controllable_slots"].as_array().unwrap().contains(&json!(slot)));
  let public=obs.to_string();for secret in [&human.token,&resume]{assert!(!public.contains(secret.as_str()));}
@@ -83,6 +90,7 @@ fn authority_provider_faults_recovery_and_mcp_seat_ownership(){
  assert_eq!(accepted["isError"],false);
  let mut second=Player::join(&addr,Some(room),Some(resume));assert_eq!(second.slot,second_slot);second.snapshot();
  assert_eq!(api.state("duche.get_agent_status",room)["manual_directives"],json!([]));drop(second);
+ until(&mut human,5,|_,_|{let s=api.state("duche.get_agent_status",room);s["ai_slots"].as_array().unwrap().contains(&json!(second_slot))&&s["manual_directives"]==json!([])});
  let mut last=online.tick;
  for(mode,needle)in [("duplicate","DUPLICATE"),("wrong-seat","NOT AN AI-CONTROLLED SEAT"),("malformed","INVALID AGENT JSON"),("rate-limit","HTTP 429"),("timeout","NETWORK/TIMEOUT")]{
   api.mode(mode);
