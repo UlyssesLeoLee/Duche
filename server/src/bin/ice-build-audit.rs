@@ -10,6 +10,6 @@ fn main(){let mut matrix=[[0u32;6];6];let mut draw_matrix=[[0u32;6];6];let mut d
  match w.result.expect("match limit must settle"){Result::Blue=>{assert_eq!(w.counts()[0],5);matrix[blue][red]+=1;},Result::Red=>{assert_eq!(w.counts()[1],5);matrix[red][blue]+=1;},Result::Draw=>{draws+=1;draw_matrix[blue][red]+=1;}}
  assert!(w.cars.iter().all(|c|c.p.x.is_finite()&&c.p.z.is_finite()));knocks+=w.knock_ins;saves+=w.push_outs;cases+=1;
  }}}}
- for a in 0..4{for b in a+1..4{println!("ICE_BUILD_PAIR {} {} wins={} losses={} draws={}",NAMES[a],NAMES[b],matrix[a][b],matrix[b][a],draw_matrix[a][b]+draw_matrix[b][a]);}}
+ for a in 0..6{for b in a+1..6{println!("ICE_BUILD_PAIR {} {} wins={} losses={} draws={}",NAMES[a],NAMES[b],matrix[a][b],matrix[b][a],draw_matrix[a][b]+draw_matrix[b][a]);}}
  println!("ICE_BUILD_CASES={cases} draws={draws} knocks={knocks} saves={saves}");assert_eq!(cases,720);
 }
