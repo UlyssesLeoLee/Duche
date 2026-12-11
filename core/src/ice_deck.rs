@@ -79,7 +79,7 @@ impl Deck{
 fn aim_step(current:V,target:V)->V{let from=if current.len()<0.1{target}else{current};let a=from.z.atan2(from.x);let b=target.z.atan2(target.x);let d=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let a=a+d.clamp(-0.10,0.10);V::new(a.cos(),a.sin())}
 fn rotate(v:V,angle:f32)->V{let(c,s)=(angle.cos(),angle.sin());V::new(v.x*c-v.z*s,v.x*s+v.z*c)}
 fn distance(a:V,b:V)->f32{(a-b).len()}
-fn target_for(w:&World,i:usize,k:usize,s:Spec,aim:V)->Option<(usize,f32)>{
+fn target_for(w:&World,i:usize,slot_index:usize,s:Spec,aim:V)->Option<(usize,f32)>{
  let c=&w.cars[i];(0..w.cars.len()).filter_map(|j|{
   if j==i||w.duel&&j%5!=0{return None;}let t=&w.cars[j];let support=matches!(s.effect,Effect::Repair|Effect::Rescue);
   if (t.team==c.team)!=support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
@@ -89,7 +89,7 @@ fn target_for(w:&World,i:usize,k:usize,s:Spec,aim:V)->Option<(usize,f32)>{
   let delta=t.p-c.p;let d=delta.len();if d<s.min_range||d>s.max_range||d<0.1||delta.unit().dot(aim)<s.cone{return None;}
   Some((j,d))
  }).max_by(|(j,dj),(k,dk)|{
-  let score=|j:usize,d:f32|{let t=&w.cars[j];if !support&&w.cars[i].deck.mark.is_some_and(|(slot,target,until)|slot==k&&target==j&&w.tick<=until){1_000.+(100.-t.hp)*0.01-d*0.001}else if s.effect==Effect::Repair||s.effect==Effect::Rescue{(100.-t.hp)*0.04+if t.stun>0{2.}else{0.}-d*0.03}else{(if t.outside{1.8}else{0.})+(100.-t.hp)*0.006-d*0.018+if t.shield>0{-0.3}else{0.}}};
+  let score=|j:usize,d:f32|{let t=&w.cars[j];if !matches!(s.effect,Effect::Repair|Effect::Rescue)&&w.cars[i].deck.mark.is_some_and(|(slot,target,until)|slot==slot_index&&target==j&&w.tick<=until){1_000.+(100.-t.hp)*0.01-d*0.001}else if s.effect==Effect::Repair||s.effect==Effect::Rescue{(100.-t.hp)*0.04+if t.stun>0{2.}else{0.}-d*0.03}else{(if t.outside{1.8}else{0.})+(100.-t.hp)*0.006-d*0.018+if t.shield>0{-0.3}else{0.}}};
   score(*j,*dj).total_cmp(&score(*k,*dk))
  })
 }
