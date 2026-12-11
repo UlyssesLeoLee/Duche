@@ -65,10 +65,10 @@ fn car(c:&nemesis_core::ice::Racer,slot:usize)->Value{
   "position":{"x":c.p.x,"z":c.p.z,"radius":c.p.len()},
   "velocity":{"x":c.v.x,"z":c.v.z,"speed":ice::surface_speed(c.p,c.v),"radial":c.v.dot(c.p.unit())},
   "heading":{"x":c.heading.x,"z":c.heading.z},"hp":c.hp,"energy":c.energy,
-  "shield_ticks":c.shield,"stun_ticks":c.stun,"outside":c.outside,
+  "shield_ticks":c.shield,"stun_ticks":c.stun,"jam_ticks":c.jam_ticks,"outside":c.outside,
   "cooldowns":c.cd,"weapon":c.weapon.name(),"armor":c.armor.name(),
   "upgrades":c.upgrades,"upgrade_ranks":c.ranks,"drafting":c.drafting,"draft_ticks":c.draft_ticks,"drift_charge":c.drift_charge,"perfect_drifts":c.perfect_drifts,
-  "equipment":c.deck.slots.iter().map(|s|json!({"card":s.card.name(),"rank":s.rank,"cooldown":s.cd})).collect::<Vec<_>>()
+  "preferred_range":c.deck.preferred_range(),"equipment":c.deck.slots.iter().enumerate().map(|(i,s)|{let spec=c.deck.spec(i);json!({"slot":i,"card":s.card.name(),"rank":s.rank,"cooldown":s.cd,"min_range":spec.map(|x|x.min_range),"max_range":spec.map(|x|x.max_range),"optimal_range":spec.map(|x|x.optimal_range),"damage":spec.map(|x|x.damage),"flight":spec.map(|x|format!("{:?}",x.flight))})}).collect::<Vec<_>>()
  })
 }
 fn observation(w:&World)->Value{
@@ -78,7 +78,7 @@ fn observation(w:&World)->Value{
   return json!({"mode":"ice_breakout_1v1","tick":w.tick,
    "rules":{"win":"be the only active car beyond the safety rim at the end of a physics tick","opponent_can_be_bumped_back_inside":true,"no_kill_win":true,"no_teleport":true},
    "arena":{"bowl_radius":ice::R,"bowl_depth":ice::H,"safe_radius":ice::SAFE,"outer_limit":ice::LIMIT,"ice_is_slippery":true},
-   "self":car(ai,5),"opponent":car(player,0),"available_nearby_crystals":orbs,
+   "self":car(ai,5),"opponent":car(player,0),"projectiles":w.projectiles.iter().map(|p|json!({"team":p.team,"weapon":p.card.name(),"flight":format!("{:?}",p.flight),"position":{"x":p.p.x,"z":p.p.z},"destination":{"x":p.destination.x,"z":p.destination.z},"target":p.target,"age_ticks":p.age,"remaining_ticks":p.ttl.saturating_sub(p.age),"windup_ticks":p.warmup,"arming_ticks":p.arming,"splash_radius":p.splash})).collect::<Vec<_>>(),"available_nearby_crystals":orbs,
    "relative":{"distance":(ai.p-player.p).len(),"radial_advantage":ai.p.len()-player.p.len(),"self_to_rim":ice::SAFE-ai.p.len(),"opponent_to_rim":ice::SAFE-player.p.len()}})
  }
  let counts=w.counts();
@@ -86,7 +86,7 @@ fn observation(w:&World)->Value{
   "rules":{"win":"all five teammates must be outside the safety rim at the same time","knock_in_revokes_escape":true,"allied_push_can_help":true,"no_teleport":true,"physics_rate_hz":60},
   "arena":{"bowl_radius":ice::R,"bowl_depth":ice::H,"safe_radius":ice::SAFE,"outer_limit":ice::LIMIT,"ice_is_slippery":true},
   "score":{"blue_outside":counts[0],"red_outside":counts[1]},
-  "cars":w.cars.iter().enumerate().map(|(i,c)|car(c,i)).collect::<Vec<_>>(),"available_crystals":orbs,
+  "cars":w.cars.iter().enumerate().map(|(i,c)|car(c,i)).collect::<Vec<_>>(),"projectiles":w.projectiles.iter().map(|p|json!({"team":p.team,"weapon":p.card.name(),"flight":format!("{:?}",p.flight),"position":{"x":p.p.x,"z":p.p.z},"destination":{"x":p.destination.x,"z":p.destination.z},"target":p.target,"age_ticks":p.age,"remaining_ticks":p.ttl.saturating_sub(p.age),"windup_ticks":p.warmup,"arming_ticks":p.arming,"splash_radius":p.splash})).collect::<Vec<_>>(),"available_crystals":orbs,
   "team_coordination":{"blue_roles":["player_or_human","support","interceptor","attacker","scavenger"],"red_roles":["support","interceptor","attacker","scavenger","flex"],"avoid_duplicate_crystal_routes":true,"reserve_rescue_capacity":true}})
 }
 
