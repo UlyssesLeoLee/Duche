@@ -216,6 +216,7 @@ fn car(racer: &nemesis_core::ice::Racer, slot: usize) -> Value {
         "energy": racer.energy,
         "shield_ticks": racer.shield,
         "stun_ticks": racer.stun,
+        "jam_ticks": racer.jam_ticks,
         "outside": racer.outside,
         "cooldowns": racer.cd,
         "weapon": racer.weapon.name(),
@@ -231,11 +232,13 @@ fn car(racer: &nemesis_core::ice::Racer, slot: usize) -> Value {
         "draft_ticks": racer.draft_ticks,
         "drift_charge": racer.drift_charge,
         "perfect_drifts": racer.perfect_drifts,
-        "equipment": racer.deck.slots.iter().map(|slot| json!({
-            "card": slot.card.name(),
-            "rank": slot.rank,
-            "cooldown": slot.cd
-        })).collect::<Vec<_>>()
+        "preferred_range": racer.deck.preferred_range(),
+        "equipment": racer.deck.slots.iter().enumerate().map(|(i, slot)| { let spec = racer.deck.spec(i); json!({
+            "slot": i, "card": slot.card.name(), "rank": slot.rank, "cooldown": slot.cd,
+            "min_range": spec.map(|x| x.min_range), "max_range": spec.map(|x| x.max_range),
+            "optimal_range": spec.map(|x| x.optimal_range), "damage": spec.map(|x| x.damage),
+            "flight": spec.map(|x| format!("{:?}", x.flight))
+        })}).collect::<Vec<_>>()
     })
 }
 
@@ -271,6 +274,13 @@ pub fn observation(world: &World, bot_slots: &[bool; 10]) -> Value {
         },
         "score": {"blue_outside": counts[0], "red_outside": counts[1]},
         "cars": world.cars.iter().enumerate().map(|(i, racer)| car(racer, i)).collect::<Vec<_>>(),
+        "projectiles": world.projectiles.iter().map(|p| json!({
+            "team": p.team, "weapon": p.card.name(), "flight": format!("{:?}", p.flight),
+            "position": {"x": p.p.x, "z": p.p.z},
+            "destination": {"x": p.destination.x, "z": p.destination.z},
+            "target": p.target, "age_ticks": p.age, "remaining_ticks": p.ttl.saturating_sub(p.age),
+            "windup_ticks": p.warmup, "arming_ticks": p.arming, "splash_radius": p.splash
+        })).collect::<Vec<_>>(),
         "available_crystals": orbs,
         "controllable_slots": (0..10).filter(|slot| bot_slots[*slot]).collect::<Vec<_>>(),
         "team_coordination": {
@@ -344,7 +354,7 @@ fn request_agent(
     request: AgentRequest,
 ) -> Result<[Option<Directive>; 10], String> {
     let slots = (0..10).filter(|slot| request.bot_slots[*slot]).collect::<Vec<_>>();
-    let system = format!("You are the tactical director for team {} in a competitive 5v5 ice-bowl vehicle game. Analyze only the supplied public match state. Return exactly one directive for every integer slot in controllable_slots and no other slot. A slot in controllable_slots is an AI seat belonging to your team; every other slot, including all opposing-team seats and human-controlled seats, MUST NOT be directed. Each directive has slot, plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (number 0..1), and optional target_slot (integer 0..9, never self). Assign complementary roles, avoid duplicate crystal routes, preserve at least one capable rescuer when allies need help, protect teammates near the rim, and coordinate interceptors only when the opposing team is close to winning. Account for terrain slope, momentum, health, energy, cooldowns, role, equipment order and upgrade ranks. Preserve a natural same-team draft when already aligned and useful; do not chase teammates across the bowl just to force a formation. Encourage controlled lateral slip on the mid-bowl, then release a perfect drift boost only after aligning the chassis outward; do not waste a charged slingshot into a wall or inward vector. Return strategic intents only. Rust will choose legal controls and execute authoritative physics at 60 Hz. Never request teleportation, hidden information, direct physics edits, illegal actions or rule changes. Do not direct or intentionally sabotage the opposing team. Do not reveal chain-of-thought. Return only one JSON object with an agents array.", request.team);
+    let system = format!("You are the tactical director for team {} in a competitive 5v5 ice-bowl vehicle game. Analyze only the supplied public match state. Return exactly one directive for every integer slot in controllable_slots and no other slot. A slot in controllable_slots is an AI seat belonging to your team; every other slot, including all opposing-team seats and human-controlled seats, MUST NOT be directed. Each directive has slot, plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (number 0..1), and optional target_slot (integer 0..9, never self). Assign complementary roles, avoid duplicate crystal routes, preserve at least one capable rescuer when allies need help, protect teammates near the rim, and coordinate interceptors only when the opposing team is close to winning. Account for terrain slope, momentum, health, energy, cooldowns, role, equipment order and upgrade ranks. Maintain the preferred attack band: approach only when outside maximum range, kite or use lateral drift when inside minimum range, and avoid exposing long-windup Rail or fixed-point Mortar shots to predictable movement. Break guided Rocket and Drone locks with smoke, use EMP against energy-dependent builds, respect visible Mine and Mortar warning zones, and preserve ally-only Repair and Rescue lanes. Projectiles and their remaining travel or warning ticks are public combat state; dodge enemy warnings and do not waste attacks on targets already leaving the impact zone. Preserve a natural same-team draft when already aligned and useful; do not chase teammates across the bowl just to force a formation. Encourage controlled lateral slip on the mid-bowl, then release a perfect drift boost only after aligning the chassis outward; do not waste a charged slingshot into a wall or inward vector. Return strategic intents only. Rust will choose legal controls and execute authoritative physics at 60 Hz. Never request teleportation, hidden information, direct physics edits, illegal actions or rule changes. Do not direct or intentionally sabotage the opposing team. Do not reveal chain-of-thought. Return only one JSON object with an agents array.", request.team);
     let payload = json!({
         "model": model,
         "temperature": 0.15,
