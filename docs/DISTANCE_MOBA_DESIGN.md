@@ -186,3 +186,39 @@ A build passing is not proof of balance or fun. A weapon should not be promoted 
 ## 12. Known implementation boundaries
 
 Implemented code includes weapon profiles, server-side projectile travel, impact / splash / shooter-directed pull / EMP / repair effects, role-specific draft choices (including Magnet for Phantom/Nemesis), marked-target combo priority, and projectile state in the authoritative world. The client now renders distinct silhouettes for rail shots, rockets, harpoons/magnets, mines/EMP rings, and ballistic shells, alongside Mortar/Mine telegraphs. Full terrain occlusion, bespoke vehicle-mounted weapon models, ranked telemetry and large-scale human balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
+
+## 13. Requirements and verification traceability
+
+### 13.1 Requirement baseline
+
+| ID | Requirement | Acceptance statement |
+|---|---|---|
+| REQ-OBJ-001 | Five-player escape objective | A team wins only when all five team members are outside the escape boundary simultaneously; 1v1 uses first escape. |
+| REQ-COMBAT-001 | Distance-first combat | Every weapon exposes minimum, optimal and maximum range; distance and firing arc gate autonomous acquisition. |
+| REQ-AUTO-001 | Automatic weapon operation | Valid weapons fire from cooldown and target state without requiring repeated basic-attack input. |
+| REQ-PROJ-001 | Authoritative projectiles | Travel, collision, range expiry, guidance and impact resolve in the shared deterministic simulation. |
+| REQ-COUNTER-001 | Readable counterplay | Rocket lock, Rail wind-up, Mortar impact and Mine arming provide observable response windows. |
+| REQ-DECK-001 | Ordered equipment deck | Six slots preserve order; Primer, Relay, Magnet, Relay-after and duplicate fusion alter actual combat outcomes. |
+| REQ-ROLE-001 | Range-distinct roles | Each role has a distinct draft pool and a tactical preferred range. |
+| REQ-AI-001 | Tactical AI integration | Local and external agents receive range, projectile and warning state and can make range-aware steering / aim / deck decisions. |
+| REQ-UI-001 | Combat readability | Target HUD shows distance and range state; minimap shows selected weapon envelope; projectile and area-warning visuals are distinguishable. |
+| REQ-NET-001 | Server authority | Clients submit intent only; the server owns simulation state and rejects invalid seat / sequence / provider actions. |
+
+### 13.2 Test-layer mapping
+
+| Layer | Scope | Verification entry | Evidence / exit gate |
+|---|---|---|---|
+| UT — Unit Test | Range boundaries, direct projectile travel, splash, pull, EMP, Mine, Rail, Mortar, Repair, Magnet combo, ordered deck and deterministic state | cargo test -p nemesis-core | All deterministic core tests pass; no NaN / invalid range state. |
+| IT — Integration Test | TCP sessions, room isolation, reconnect, server authority, independent Mock, MCP seat ownership, external Agent fault recovery | cargo test -p nemesis-server --bin ice-server --test ice_network; Mock authority and gameplay E2E | Ten real clients share authority correctly; provider faults recover; client cannot author damage or seat identity. |
+| ST — System Test | 5v5 full match objective, role interactions, rescue / push / knock-in, equipment build variety and balance | ice-audit; ice-build-audit; verify_ice_balance.py; verify_ice_build_balance.py | 50 seeded matches settle; no short / unresolved / one-sided run; four starting builds pass paired side-swapped comparisons. |
+| Visual / UX Test | Actual Bevy gameplay rendering, HUD, expanded deck, range rings, projectile telegraphs, 1v1 and match replay | Bevy 0.20 CI render and screenshot verification | Screenshots are non-black, complete and state-consistent at the required resolutions. |
+| AI / Balance Test | Multi-policy 5v5 simulation, role / difficulty / immunity checks, external provider faults, 1v1 minimax | ice-audit, ice-duel-audit, multi-policy audit workflow | No single policy/build dominates beyond configured thresholds; all roles exhibit objective-aware behavior. |
+
+### 13.3 Release gates
+
+A passing compile is necessary but insufficient. The distance-combat milestone is considered ready for wider playtesting only when:
+1. UT and IT are green on the same commit.
+2. The 50-match seeded audit passes the objective, duration, rescue, push, item and weapon-interaction gates.
+3. The 288 paired, side-swapped starting-build comparisons pass the pairwise and aggregate win-equivalent thresholds.
+4. The Bevy client renders the actual gameplay state, warning zones and equipment UI without missing assets or black / incomplete captures.
+5. The remaining limitations in section 12 are tracked explicitly and are not represented as implemented features.
