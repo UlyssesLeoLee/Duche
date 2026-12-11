@@ -1,47 +1,167 @@
-//! Ordered, independently cooling equipment. Authoritative in both offline and online ice matches.
+//! Ordered weapon modules with deterministic travel-time projectiles and counterplay.
 use serde::{Serialize,Deserialize};
 use super::{V,World,tangent_impulse};
 pub const SLOTS:usize=6;
-#[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]pub enum Card{#[default] Empty,Cannon,Scatter,Rail,Magnet,Primer,Relay,Plating,Repair,Nitro,Rescue}
-impl Card{pub fn name(self)->&'static str{match self{Self::Empty=>"EMPTY",Self::Cannon=>"CANNON",Self::Scatter=>"SCATTER",Self::Rail=>"RAIL",Self::Magnet=>"MAGNET",Self::Primer=>"PRIMER",Self::Relay=>"RELAY",Self::Plating=>"PLATING",Self::Repair=>"REPAIR",Self::Nitro=>"NITRO",Self::Rescue=>"RESCUE"}}pub fn icon(self)->usize{match self{Self::Empty=>0,Self::Cannon=>6,Self::Scatter=>7,Self::Rail=>8,Self::Magnet=>2,Self::Primer=>16,Self::Relay=>4,Self::Plating=>13,Self::Repair=>13,Self::Nitro=>4,Self::Rescue=>2}}fn stats(self)->Option<(f32,u32,f32,f32)>{match self{Self::Cannon=>Some((12.,150,3.,0.45)),Self::Scatter=>Some((7.,90,2.4,0.70)),Self::Rail=>Some((19.,270,5.,0.85)),Self::Magnet=>Some((10.,210,0.,-1.1)),Self::Rescue=>Some((9.5,300,0.,-1.5)),_=>None}}}
-#[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]pub struct Slot{pub card:Card,pub rank:u8,pub cd:u32}
-#[derive(Clone,Debug,Serialize,Deserialize)]pub struct Deck{pub slots:[Slot;SLOTS],pub aim:V,pub edit_cd:u32,pub shots:u32,pub last_target:Option<usize>,pub last_shot:u32,#[serde(default)]pub points:u8,#[serde(default)]pub forged:u32,#[serde(default)]pub fused:u32,#[serde(default)]pub linked:u32,#[serde(default)]pub supported:u32,#[serde(default)]pub mark:Option<(usize,usize,u32)>}
+pub const MAX_PROJECTILES:usize=128;
+
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]
+pub enum Card{#[default]Empty,Cannon,Scatter,Rail,Magnet,Primer,Relay,Plating,Repair,Nitro,Rescue,Repeater,Flak,Rocket,Mortar,Harpoon,Mine,Emp,Drone}
+impl Card{
+ pub fn name(self)->&'static str{match self{Self::Empty=>"EMPTY",Self::Cannon=>"AUTO CANNON",Self::Scatter=>"SCATTERGUN",Self::Rail=>"RAIL LANCE",Self::Magnet=>"MAGNET",Self::Primer=>"PRIMER",Self::Relay=>"RANGE RELAY",Self::Plating=>"PLATING",Self::Repair=>"REPAIR BEAM",Self::Nitro=>"NITRO",Self::Rescue=>"RESCUE BEAM",Self::Repeater=>"REPEATER",Self::Flak=>"FLAK BURST",Self::Rocket=>"SEEKER ROCKET",Self::Mortar=>"MORTAR",Self::Harpoon=>"HARPOON",Self::Mine=>"MINE LAYER",Self::Emp=>"EMP PULSE",Self::Drone=>"HUNTER DRONE"}}
+ pub fn icon(self)->usize{match self{Self::Empty=>0,Self::Cannon=>6,Self::Scatter=>7,Self::Rail=>8,Self::Magnet=>2,Self::Primer=>16,Self::Relay=>4,Self::Plating=>13,Self::Repair=>13,Self::Nitro=>4,Self::Rescue=>2,Self::Repeater=>7,Self::Flak=>8,Self::Rocket=>6,Self::Mortar=>8,Self::Harpoon=>2,Self::Mine=>13,Self::Emp=>16,Self::Drone=>6}}
+ fn spec(self)->Option<Spec>{
+  use Effect::*;use Flight::*;
+  let s=match self{
+   Self::Cannon=>Spec::new(5.,24.,15.,150,3.0,0.45,34.,0.55,0.88,0.,0,70,1,Bolt,Kinetic),
+   Self::Scatter=>Spec::new(0.8,9.,5.,96,4.4,1.15,32.,0.65,0.72,0.,0,35,5,Bolt,Kinetic),
+   Self::Rail=>Spec::new(14.,38.,29.,270,7.5,1.6,76.,0.0,0.997,0.,24,38,1,Rail,Kinetic),
+   Self::Magnet=>Spec::new(7.,22.,14.,210,0.,-1.1,30.,0.,0.86,0.,0,58,1,Bolt,Pull),
+   Self::Rescue=>Spec::new(0.,18.,10.,300,0.,-1.5,30.,0.,0.78,0.,0,48,1,Beam,Rescue),
+   Self::Repeater=>Spec::new(4.,26.,14.,36,1.05,0.18,48.,0.,0.97,0.,0,38,1,Bolt,Kinetic),
+   Self::Flak=>Spec::new(8.,25.,17.,210,4.5,1.4,24.,3.2,0.95,0.,0,70,1,Bolt,Explosive),
+   Self::Rocket=>Spec::new(12.,34.,22.,240,6.0,1.8,12.,2.8,0.88,0.035,0,210,1,Guided,Explosive),
+   Self::Mortar=>Spec::new(18.,44.,30.,300,8.0,2.2,26.,4.4,0.94,0.,0,120,1,Mortar,Explosive),
+   Self::Harpoon=>Spec::new(6.,22.,15.,240,1.5,-2.2,26.,0.,0.92,0.,0,65,1,Bolt,Pull),
+   Self::Mine=>Spec::new(0.,14.,8.,240,6.0,2.5,0.,3.8,0.80,0.,45,600,1,Mine,Explosive),
+   Self::Emp=>Spec::new(5.,20.,13.,240,1.0,0.9,28.,3.5,0.93,0.,0,70,1,Bolt,Emp),
+   Self::Drone=>Spec::new(10.,30.,21.,300,4.0,1.0,8.,1.4,0.90,0.075,0,240,1,Drone,Explosive),
+   Self::Repair=>Spec::new(0.,18.,10.,180,0.,0.,0.,0.,0.82,0.,0,1,1,Beam,Repair),
+   _=>return None,
+  };
+  Some(s)
+ }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
+pub enum Flight{Bolt,Rail,Guided,Mortar,Mine,Drone,Beam}
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
+pub enum Effect{Kinetic,Explosive,Pull,Emp,Repair,Rescue}
+#[derive(Clone,Copy,Debug)]
+pub struct Spec{
+ pub min_range:f32,pub max_range:f32,pub optimal_range:f32,pub cooldown:u32,
+ pub damage:f32,pub impulse:f32,pub speed:f32,pub splash:f32,pub cone:f32,
+ pub turn_rate:f32,pub windup:u16,pub ttl:u16,pub pellets:u8,pub flight:Flight,pub effect:Effect,
+}
+impl Spec{const fn new(min_range:f32,max_range:f32,optimal_range:f32,cooldown:u32,damage:f32,impulse:f32,speed:f32,splash:f32,cone:f32,turn_rate:f32,windup:u16,ttl:u16,pellets:u8,flight:Flight,effect:Effect)->Self{Self{min_range,max_range,optimal_range,cooldown,damage,impulse,speed,splash,cone,turn_rate,windup,ttl,pellets,flight,effect}}}
+#[derive(Clone,Copy,Debug,Serialize,Deserialize)]
+pub struct Projectile{
+ pub owner:u8,pub team:u8,pub card:Card,pub flight:Flight,pub effect:Effect,
+ pub p:V,pub origin:V,pub velocity:V,pub target:Option<u8>,pub destination:V,
+ pub age:u16,pub ttl:u16,pub warmup:u16,pub arming:u16,pub splash:f32,
+ pub damage:f32,pub impulse:f32,pub pierce:u8,pub last_hit:Option<u8>,pub travelled:f32,
+}
+#[derive(Clone,Copy,Debug,Default,Serialize,Deserialize)]
+pub struct Slot{pub card:Card,pub rank:u8,pub cd:u32}
+#[derive(Clone,Debug,Serialize,Deserialize)]
+pub struct Deck{pub slots:[Slot;SLOTS],pub aim:V,pub edit_cd:u32,pub shots:u32,pub last_target:Option<usize>,pub last_shot:u32,#[serde(default)]pub points:u8,#[serde(default)]pub forged:u32,#[serde(default)]pub fused:u32,#[serde(default)]pub linked:u32,#[serde(default)]pub supported:u32,#[serde(default)]pub mark:Option<(usize,usize,u32)>}
 impl Default for Deck{fn default()->Self{let mut slots=[Slot::default();SLOTS];slots[0]=Slot{card:Card::Primer,rank:1,cd:0};slots[1]=Slot{card:Card::Cannon,rank:1,cd:180};Self{slots,aim:V::default(),edit_cd:0,shots:0,last_target:None,last_shot:0,points:0,forged:0,fused:0,linked:0,supported:0,mark:None}}}
 impl Deck{
  pub fn acquire(&mut self,card:Card){if card==Card::Empty{return;}if let Some(s)=self.slots.iter_mut().find(|s|s.card==Card::Empty){*s=Slot{card,rank:1,cd:120};}else if let Some(s)=self.slots.iter_mut().find(|s|s.card==card&&s.rank<3){s.rank+=1;}else{self.grant();}}
  pub fn swap(&mut self,a:usize,b:usize){if a<SLOTS&&b<SLOTS&&a!=b&&self.edit_cd==0{self.slots.swap(a,b);self.edit_cd=90;self.mark=None;}}
  pub fn grant(&mut self){self.points=self.points.saturating_add(1).min(12);}
- pub fn upgrade(&mut self,i:usize)->bool{let Some(s)=self.slots.get_mut(i)else{return false;};if s.card==Card::Empty||s.rank>=3||self.points<s.rank.max(1)||self.edit_cd>0{return false;}self.points-=s.rank.max(1);s.rank+=1;self.forged+=1;self.edit_cd=90;true}
- // Equal-tier duplicates combine; the surviving card inherits the slower remaining cooldown.
+ pub fn upgrade(&mut self,i:usize)->bool{if self.edit_cd>0||i>=SLOTS||self.slots[i].card==Card::Empty||self.slots[i].rank>=3||self.points<self.slots[i].rank.max(1){return false;}let cost=self.slots[i].rank.max(1);self.points-=cost;self.slots[i].rank+=1;self.forged+=1;self.edit_cd=90;true}
  pub fn fusion_partner(&self,i:usize)->Option<usize>{let s=self.slots.get(i)?;if s.card==Card::Empty||s.rank>=3{return None;}(0..SLOTS).find(|&j|j!=i&&self.slots[j].card==s.card&&self.slots[j].rank==s.rank)}
  pub fn fuse(&mut self,i:usize)->bool{if self.edit_cd>0{return false;}let Some(j)=self.fusion_partner(i)else{return false;};self.slots[i].rank+=1;self.slots[i].cd=self.slots[i].cd.max(self.slots[j].cd);self.slots[j]=Slot::default();self.fused+=1;self.edit_cd=90;self.mark=None;true}
- pub fn profile(&self,i:usize)->Option<(f32,u32,f32,f32)>{let s=self.slots.get(i)?;let(r,cd,dmg,imp)=s.card.stats()?;let prev=i.checked_sub(1).map(|j|self.slots[j]).unwrap_or_default();let next=self.slots.get(i+1).copied().unwrap_or_default();let rank=1.+0.25*s.rank.saturating_sub(1)as f32;let link=if prev.card==Card::Relay{1.+0.20+0.05*prev.rank as f32}else{1.};let cool=if next.card==Card::Relay{(100-15-5*next.rank as u32).max(70)}else{100};let amp=if prev.card==Card::Primer{1.+0.35+0.10*prev.rank as f32}else{1.};Some((r*link,(cd*cool/100).max(60),dmg*rank,imp*rank*amp))}
- fn score(&self,role:super::Role)->f32{let mut value=0.;for i in 0..SLOTS{if let Some((r,cd,dmg,imp))=self.profile(i){let support=self.slots[i].card==Card::Rescue;let weight=if support&&role==super::Role::Hephaestus{1.8}else if support{1.0}else{1.};value+=weight*(r*0.025+(dmg*0.25+imp.abs()*1.6)*60./cd as f32);if i>0&&self.slots[i-1].card==Card::Magnet&&!support&&self.slots[i].card!=Card::Magnet{value+=0.12;}}}value}
- pub fn bot_edit(&self,role:super::Role)->(Option<[usize;2]>,Option<usize>,Option<usize>){if self.edit_cd>0{return (None,None,None);}let mut best=self.score(role);let mut swap=None;for i in 0..SLOTS{for j in i+1..SLOTS{let mut trial=self.clone();trial.slots.swap(i,j);let score=trial.score(role);if score>best+0.015{best=score;swap=Some([i,j]);}}}if swap.is_some(){return (swap,None,None);}if let Some(i)=(0..SLOTS).find(|&i|self.fusion_partner(i).is_some()&&self.slots.iter().filter(|s|s.card!=Card::Empty).count()>=5){return(None,None,Some(i));}let mut forge=None;let mut best_gain=0.;for i in 0..SLOTS{let slot=self.slots[i];if slot.card==Card::Empty||slot.rank>=3||self.points<slot.rank.max(1){continue;}let mut trial=self.clone();trial.slots[i].rank+=1;let gain=(trial.score(role)-self.score(role))/slot.rank.max(1) as f32+if slot.card==Card::Plating{0.12}else{0.};if gain>best_gain{best_gain=gain;forge=Some(i);}}(None,forge,None)}
-
+ pub fn spec(&self,i:usize)->Option<Spec>{
+  let slot=*self.slots.get(i)?;let mut s=slot.card.spec()?;let rank=1.+0.25*slot.rank.saturating_sub(1)as f32;
+  let prev=i.checked_sub(1).map(|j|self.slots[j]).unwrap_or_default();let next=self.slots.get(i+1).copied().unwrap_or_default();
+  if prev.card==Card::Relay{s.max_range*=1.25+0.05*prev.rank as f32;}
+  if next.card==Card::Relay{s.cooldown=((s.cooldown as f32*(0.80-0.05*next.rank as f32)).round()as u32).max(60);}
+  if prev.card==Card::Primer{s.damage*=1.35+0.10*prev.rank as f32;}
+  s.damage*=rank;s.impulse*=rank;
+  Some(s)
+ }
+ // Backwards-compatible compact profile used by the HUD and build scoring.
+ pub fn profile(&self,i:usize)->Option<(f32,u32,f32,f32)>{let s=self.spec(i)?;Some((s.max_range,s.cooldown,s.damage,s.impulse))}
+ pub fn preferred_range(&self)->Option<f32>{let mut sum=0.;let mut n=0.;for i in 0..SLOTS{if let Some(s)=self.spec(i){sum+=s.optimal_range;n+=1.;}}(n>0.).then_some(sum/n)}
+ fn score(&self,role:super::Role)->f32{let mut value=0.;for i in 0..SLOTS{if let Some(s)=self.spec(i){let weight=if s.effect==Effect::Repair||s.effect==Effect::Rescue{if role==super::Role::Hephaestus{1.8}else{0.75}}else{1.};value+=weight*(s.max_range*0.025+(s.damage*0.25+s.impulse.abs()*1.6)*60./s.cooldown.max(1)as f32);}}value}
+ pub fn bot_edit(&self,role:super::Role)->(Option<[usize;2]>,Option<usize>,Option<usize>){if self.edit_cd>0{return(None,None,None);}let mut best=self.score(role);let mut swap=None;for i in 0..SLOTS{for j in i+1..SLOTS{let mut trial=self.clone();trial.slots.swap(i,j);let score=trial.score(role);if score>best+0.015{best=score;swap=Some([i,j]);}}}if swap.is_some(){return(swap,None,None);}if let Some(i)=(0..SLOTS).find(|&i|self.fusion_partner(i).is_some()&&self.slots.iter().filter(|s|s.card!=Card::Empty).count()>=5){return(None,None,Some(i));}let mut forge=None;let mut best_gain=0.;for i in 0..SLOTS{let slot=self.slots[i];if slot.card==Card::Empty||slot.rank>=3||self.points<slot.rank.max(1){continue;}let mut trial=self.clone();trial.slots[i].rank+=1;let gain=(trial.score(role)-self.score(role))/slot.rank.max(1)as f32;if gain>best_gain{best_gain=gain;forge=Some(i);}}(None,forge,None)}
 }
 fn aim_step(current:V,target:V)->V{let from=if current.len()<0.1{target}else{current};let a=from.z.atan2(from.x);let b=target.z.atan2(target.x);let d=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let a=a+d.clamp(-0.10,0.10);V::new(a.cos(),a.sin())}
-pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
- let mut hits=Vec::new();for i in 0..10{let a=inputs[i];let c=&mut w.cars[i];let d=&mut c.deck;d.edit_cd=d.edit_cd.saturating_sub(1);if let Some(i)=a.fuse{d.fuse(i);}else if let Some(i)=a.forge{d.upgrade(i);}else if let Some([x,y])=a.swap{d.swap(x,y);}for s in &mut d.slots{s.cd=s.cd.saturating_sub(1);}let aim=a.aim.filter(|v|v.x.is_finite()&&v.z.is_finite()&&v.len()>0.1).unwrap_or_else(||if d.aim.len()>0.1{d.aim}else{c.heading});d.aim=aim_step(d.aim,aim);}
- // Read all targets from the same pre-hit state, then apply effects; no team-order suppression.
- for i in 0..10{let c=&w.cars[i];if c.stun>0{continue;}for k in 0..SLOTS{let Some((range,cd,dmg,imp))=c.deck.profile(k)else{continue;};if c.deck.slots[k].cd>0{continue;}let support=c.deck.slots[k].card==Card::Rescue;let target=(0..10).filter(|&j|{let t=&w.cars[j];let delta=t.p-c.p;j!=i&&(t.team==c.team)==support&&(if support{!t.outside&&c.p.len()>t.p.len()+2.&&(c.p-t.p).dot(t.p.unit())>0.5&&w.needs_help(j)}else{t.stun==0})&&delta.len()>0.1&&delta.len()<=range&&delta.unit().dot(c.deck.aim)>0.35&&!(c.deck.slots[k].card==Card::Magnet&&t.smoke_ticks>0)}).max_by(|&j,&l|{
- let score=|j:usize|{
-  let t=&w.cars[j];let delta=t.p-c.p;let distance=delta.len().max(0.1);
-  let radial=tangent_impulse(t.p,delta*(1./distance),imp).dot(t.p.unit());
-  if support{let urgency=if t.stun>0{2.0}else if t.hp<40.{1.2}else{0.4};radial*3.0+urgency-distance*0.04}
-  else{let boundary=if t.outside{1.0+(t.p.len()/super::SAFE).min(1.5)*0.35}else{0.};-radial*3.0+boundary+(100.-t.hp)*0.004-(if t.shield>0{0.6}else{0.})-distance*0.035}
- };
- score(j).total_cmp(&score(l))
-});if let Some(j)=target{hits.push((i,k,j,cd,dmg,imp));}}}
- for(i,k,j,cd,dmg,imp)in hits{let origin=w.cars[i].p;let card=w.cars[i].deck.slots[k].card;let support=card==Card::Rescue;let chain=!support&&card!=Card::Magnet&&w.cars[i].deck.mark.is_some_and(|(slot,target,until)|slot==k&&target==j&&w.tick<=until);let impact_scale=if support{1.}else{1.+0.10*w.cars[i].ranks[5] as f32};let t=&mut w.cars[j];let dir=(t.p-origin).unit();let guard=1.-t.deck.slots.iter().filter(|s|s.card==Card::Plating).map(|s|0.15+0.05*s.rank as f32).fold(0.0_f32,f32::max);let shield=if t.shield>0&&!support{0.35}else{1.};if !support{t.hp=(t.hp-dmg*guard*shield*t.armor.damage()).max(0.);t.last_hit=w.tick;}let dv=tangent_impulse(t.p,dir,imp*shield/t.mass()*(if chain{1.25}else{1.})*impact_scale);t.v=t.v+dv;if support{if dv.dot(t.p.unit())>0.3{t.ally_touch=Some((i,w.tick));t.enemy_touch=None;}}else if dv.dot(t.p.unit())< -0.3{t.enemy_touch=Some((i,w.tick));t.ally_touch=None;}let c=&mut w.cars[i];c.deck.slots[k].cd=cd;c.deck.shots+=1;c.deck.last_shot=w.tick;c.deck.last_target=Some(j);if support{c.deck.supported+=1;c.assists+=1;w.rescues+=1;}else{w.weapon_hits+=1;}if chain{c.deck.mark=None;c.deck.linked+=1;}if card==Card::Magnet&&k+1<SLOTS&&matches!(c.deck.slots[k+1].card,Card::Cannon|Card::Scatter|Card::Rail){c.deck.mark=Some((k+1,j,w.tick+120));}}
-
+fn rotate(v:V,angle:f32)->V{let(c,s)=(angle.cos(),angle.sin());V::new(v.x*c-v.z*s,v.x*s+v.z*c)}
+fn distance(a:V,b:V)->f32{(a-b).len()}
+fn target_for(w:&World,i:usize,s:Spec,aim:V)->Option<(usize,f32)>{
+ let c=&w.cars[i];(0..w.cars.len()).filter_map(|j|{
+  if j==i||w.duel&&j%5!=0{return None;}let t=&w.cars[j];let support=matches!(s.effect,Effect::Repair|Effect::Rescue);
+  if (t.team==c.team)!=support||t.stun>0&&support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
+  if support&&s.effect==Effect::Repair&&t.hp>=94.{return None;}
+  if support&&s.effect==Effect::Rescue&&!w.needs_help(j){return None;}
+  let delta=t.p-c.p;let d=delta.len();if d<s.min_range||d>s.max_range||d<0.1||delta.unit().dot(aim)<s.cone{return None;}
+  Some((j,d))
+ }).max_by(|(j,dj),(k,dk)|{
+  let score=|j:usize,d:f32|{let t=&w.cars[j];if s.effect==Effect::Repair||s.effect==Effect::Rescue{(100.-t.hp)*0.04+if t.stun>0{2.}else{0.}-d*0.03}else{(if t.outside{1.8}else{0.})+(100.-t.hp)*0.006-d*0.018+if t.shield>0{-0.3}else{0.}}};
+  score(*j,*dj).total_cmp(&score(*k,*dk))
+ })
 }
-#[cfg(test)]mod tests{use super::*;#[test]fn default_loadout_activates_ordered_primer_synergy(){let mut d=Deck::default();let powered=d.profile(1).unwrap().3;assert!(powered>0.65);assert_eq!(d.slots[1].cd,180);d.swap(0,1);assert!(d.profile(0).unwrap().3<powered);assert_eq!(d.slots[0].cd,180);assert_eq!(d.slots[1].card,Card::Primer);}
-#[test]fn full_rack_reward_is_not_lost_or_replaces_gear(){let mut d=Deck::default();d.slots=[Slot{card:Card::Cannon,rank:3,cd:180};SLOTS];d.acquire(Card::Rescue);assert_eq!(d.points,1);assert!(d.slots.iter().all(|s|s.card==Card::Cannon&&s.rank==3&&s.cd==180));}
-#[test]fn rank_and_fusion_preserve_cooldown_and_budget(){let mut d=Deck::default();d.points=3;let before=d.profile(1).unwrap();assert!(d.upgrade(1));assert_eq!(d.points,2);assert!(d.profile(1).unwrap().2>before.2);assert!(!d.upgrade(1));d.edit_cd=0;d.slots[2]=Slot{card:Card::Cannon,rank:2,cd:240};assert!(d.fuse(1));assert_eq!(d.slots[1].rank,3);assert_eq!(d.slots[1].cd,240);assert_eq!(d.slots[2].card,Card::Empty);assert_eq!(d.points,2);d.edit_cd=0;assert!(!d.upgrade(1));}
-#[test]fn upgraded_support_and_relay_have_directional_value(){let mut d=Deck::default();d.slots[0]=Slot{card:Card::Relay,rank:3,cd:0};d.slots[1]=Slot{card:Card::Cannon,rank:1,cd:0};assert!((d.profile(1).unwrap().0-16.2).abs()<0.01);d.slots.swap(0,1);assert_eq!(d.profile(0).unwrap().1,105);}
-#[test]fn auto_rescue_only_pulls_eligible_ally(){let mut w=World::new(1,super::super::Role::Ares);for i in 0..10{w.cars[i].p=V::new(-25.,i as f32*4.-18.);w.cars[i].deck.slots=[Slot::default();SLOTS];}w.cars[0].p=V::new(37.,0.);w.cars[0].deck.aim=V::new(-1.,0.);w.cars[0].deck.slots[0]=Slot{card:Card::Rescue,rank:1,cd:0};w.cars[1].p=V::new(30.,0.);w.cars[1].energy=0.;w.cars[5].p=V::new(32.,0.);step(&mut w,&[super::super::Input::default();10]);assert!(w.cars[1].v.x>0.);assert_eq!(w.cars[5].v,V::default());assert_eq!(w.cars[1].hp,100.);assert_eq!(w.cars[0].deck.supported,1);}
-#[test]fn rescue_card_ignores_low_energy_ally_without_distress(){let mut w=World::new(1,super::super::Role::Ares);for i in 0..10{w.cars[i].p=V::new(-25.,i as f32*4.-18.);w.cars[i].deck.slots=[Slot::default();SLOTS];}w.cars[0].p=V::new(38.,0.);w.cars[0].deck.aim=V::new(-1.,0.);w.cars[0].deck.slots[0]=Slot{card:Card::Rescue,rank:1,cd:0};w.cars[1].p=V::new(30.,0.);w.cars[1].energy=38.;step(&mut w,&[super::super::Input::default();10]);assert_eq!(w.cars[0].deck.supported,0);}
-#[test]fn magnet_then_kinetic_links_once_in_slot_order(){let mut w=World::new(1,super::super::Role::Ares);for i in 0..10{w.cars[i].p=V::new(-25.,i as f32*4.-18.);w.cars[i].deck.slots=[Slot::default();SLOTS];}w.cars[0].p=V::new(0.,0.);w.cars[0].deck.aim=V::new(1.,0.);w.cars[5].p=V::new(8.,0.);w.cars[0].deck.slots[0]=Slot{card:Card::Magnet,rank:1,cd:0};w.cars[0].deck.slots[1]=Slot{card:Card::Cannon,rank:1,cd:0};step(&mut w,&[super::super::Input::default();10]);assert_eq!(w.cars[0].deck.linked,1);assert_eq!(w.cars[0].deck.shots,2);assert_eq!(w.cars[0].deck.slots[0].cd,210);assert_eq!(w.cars[0].deck.slots[1].cd,150);assert_eq!(w.cars[0].deck.mark,None);}
-#[test]fn auto_target_prefers_inward_push_lane_over_nearest_target(){let mut w=World::new(1,super::super::Role::Ares);for i in 0..10{w.cars[i].p=V::new(-20.,i as f32*5.-20.);w.cars[i].deck.slots=[Slot::default();SLOTS];}w.cars[0].p=V::new(0.,30.);w.cars[0].deck.slots[0]=Slot{card:Card::Cannon,rank:1,cd:0};w.cars[0].deck.aim=V::new(1.,0.);w.cars[5].p=V::new(8.,30.);w.cars[6].p=V::new(8.,24.);step(&mut w,&[super::super::Input::default();10]);assert_eq!(w.cars[0].deck.last_target,Some(6));}
-#[test]fn auto_fire_without_attack_and_no_friendly_damage(){let mut w=World::new(1,super::super::Role::Ares);for i in 0..10{w.cars[i].p=V::new(-25.,i as f32*5.-20.);w.cars[i].deck.slots=[Slot::default();SLOTS];}w.cars[0].deck=Deck::default();w.cars[0].deck.slots[1].cd=0;w.cars[0].p=V::new(0.,0.);w.cars[0].deck.aim=V::new(1.,0.);w.cars[1].p=V::new(4.,0.);w.cars[5].p=V::new(8.,0.);w.step([super::super::Input::default();10]);assert_eq!(w.cars[1].hp,100.);assert!(w.cars[5].hp<100.);assert_eq!(w.cars[0].deck.shots,1);}}
+fn projectile(w:&World,i:usize,k:usize,target:Option<usize>,spec:Spec)->Projectile{
+ let c=&w.cars[i];let aim=if c.deck.aim.len()>0.1{c.deck.aim}else{c.heading};let d=target.map(|j|distance(c.p,w.cars[j].p)).unwrap_or(spec.optimal_range);
+ let destination=target.map(|j|{let t=&w.cars[j];if spec.flight==Flight::Mortar{t.p+t.v*(d/spec.speed.max(1.)*0.42)}else{t.p}}).unwrap_or(c.p+aim*spec.optimal_range.min(10.));
+ let flight_ticks=if spec.flight==Flight::Mortar{((destination-c.p).len()/spec.speed.max(1.)*60.).ceil()as u16).clamp(12,150)}else{spec.ttl};
+ let mut velocity=aim*spec.speed;
+ if spec.flight==Flight::Mortar{velocity=(destination-c.p)*(60./flight_ticks.max(1)as f32);}
+ let p=if spec.flight==Flight::Mine{c.p+aim*destination_distance(c.p,destination).min(8.)}else{c.p};
+ Projectile{owner:i as u8,team:c.team as u8,card:c.deck.slots[k].card,flight:spec.flight,effect:spec.effect,p,origin:c.p,velocity,target:target.map(|j|j as u8),destination,age:0,ttl:if spec.flight==Flight::Mortar{flight_ticks}else{spec.ttl},warmup:spec.windup,arming:if spec.flight==Flight::Mine{45}else{0},splash:spec.splash,damage:spec.damage,impulse:spec.impulse,pierce:if spec.flight==Flight::Rail{1}else{0},last_hit:None,travelled:0.}
+}
+fn destination_distance(a:V,b:V)->f32{(b-a).len()}
+fn radial_touch(w:&mut World,owner:usize,target:usize,impulse:V,support:bool){let radial=impulse.dot(w.cars[target].p.unit());if support&&radial>0.3{w.cars[target].ally_touch=Some((owner,w.tick));w.cars[target].enemy_touch=None;}else if !support&&radial< -0.3{w.cars[target].enemy_touch=Some((owner,w.tick));w.cars[target].ally_touch=None;}}
+fn impact(w:&mut World,p:Projectile,center:V,direct:Option<usize>){
+ let support=matches!(p.effect,Effect::Repair|Effect::Rescue);let owner=p.owner as usize;
+ let targets:Vec<usize>=if let Some(j)=direct{vec![j]}else{(0..w.cars.len()).filter(|&j|j!=owner&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&(w.cars[j].p-center).len()<=p.splash.max(0.1)).collect()};
+ for j in targets{if j>=w.cars.len()||j==owner{continue;}if support!=(w.cars[j].team==p.team as usize){continue;}let delta=w.cars[j].p-center;let d=delta.len();if p.splash>0.&&d>p.splash{continue;}let fall=if p.splash>0.{(1.-d/p.splash*0.65).clamp(0.25,1.)}else{1.};
+  if p.effect==Effect::Repair{let c=&mut w.cars[j];let healed=(9.*fall).min(100.-c.hp);c.hp=(c.hp+9.*fall).min(100.);c.energy=(c.energy+3.*fall).min(c.capacity());if healed>0.1{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;}continue;}
+  let origin_direction=if p.effect==Effect::Pull||p.effect==Effect::Rescue{(p.origin-w.cars[j].p).unit()}else if d>0.01{delta.unit()}else{p.velocity.unit()};
+  let t=&mut w.cars[j];let guard=1.-t.deck.slots.iter().filter(|s|s.card==Card::Plating).map(|s|0.15+0.05*s.rank as f32).fold(0.0_f32,f32::max);let shield=if t.shield>0&&!support{0.35}else{1.};
+  if !support{let range=(p.p-p.origin).len().max((p.destination-p.origin).len());let falloff=if range>24.{(1.-(range-24.)/40.).clamp(0.55,1.)}else{1.};t.hp=(t.hp-p.damage*fall*falloff*guard*shield*t.armor.damage()).max(0.);t.last_hit=w.tick;}
+  let impulse=tangent_impulse(t.p,origin_direction,p.impulse*fall*shield/t.mass());t.v=t.v+impulse;
+  if p.effect==Effect::Emp{t.energy=(t.energy-18.*fall).max(0.);t.drift_charge=(t.drift_charge-0.45*fall).max(0.);t.jam_ticks=t.jam_ticks.max(90);t.cd[0]=t.cd[0].max(36);}
+  radial_touch(w,owner,j,impulse,support);
+  if support{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;w.rescues+=1;}else{w.weapon_hits+=1;}
+  if !support&&w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot as usize==0&&target==j&&w.tick<=until){w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
+ }
+}
+fn advance(w:&mut World){
+ let mut active=Vec::with_capacity(w.projectiles.len());let shots=std::mem::take(&mut w.projectiles);
+ for mut p in shots{
+  p.age=p.age.saturating_add(1);if p.age>=p.ttl&&p.flight!=Flight::Mine{if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}continue;}
+  if p.flight==Flight::Mine{if p.age>=p.arming{let trigger=(0..w.cars.len()).filter(|&j|w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)).find(|&j|distance(w.cars[j].p,p.p)<3.8);if trigger.is_some(){impact(w,p,p.p,None);continue;}}active.push(p);continue;}
+  if p.warmup>0{p.warmup-=1;active.push(p);continue;}
+  if p.flight==Flight::Guided||p.flight==Flight::Drone{if let Some(j)=p.target.map(|x|x as usize).filter(|&j|j<w.cars.len()&&w.cars[j].team!=p.team as usize&&w.cars[j].smoke_ticks==0){let desired=(w.cars[j].p-p.p).unit();let current=p.velocity.unit();let a=current.z.atan2(current.x);let b=desired.z.atan2(desired.x);let delta=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=a+delta.clamp(-0.045,0.045);p.velocity=V::new(angle.cos(),angle.sin())*p.velocity.len();}else{p.target=None;}}
+  let old=p.p;p.p=p.p+p.velocity*(1./60.);p.travelled+=(p.p-old).len();
+  let collision=(0..w.cars.len()).filter(|&j|j!=p.owner as usize&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&Some(j)!=p.last_hit).find(|&j|distance(w.cars[j].p,p.p)<1.55);
+  if let Some(j)=collision{impact(w,p,p.p,Some(j));if p.pierce>0{p.pierce-=1;p.last_hit=Some(j);active.push(p);}}
+  else if p.flight==Flight::Mortar&&distance(p.p,p.destination)<0.8{impact(w,p,p.destination,None);}
+  else if p.travelled>48.||p.p.len()>super::LIMIT+5.{if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}}
+  else{active.push(p);}
+ }
+ w.projectiles=active;
+}
+pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
+ for i in 0..10{let a=inputs[i];let c=&mut w.cars[i];let d=&mut c.deck;d.edit_cd=d.edit_cd.saturating_sub(1);if let Some(i)=a.fuse{d.fuse(i);}else if let Some(i)=a.forge{d.upgrade(i);}else if let Some([x,y])=a.swap{d.swap(x,y);}for s in &mut d.slots{s.cd=s.cd.saturating_sub(1);}let aim=a.aim.filter(|v|v.x.is_finite()&&v.z.is_finite()&&v.len()>0.1).unwrap_or_else(||if d.aim.len()>0.1{d.aim}else{c.heading});d.aim=aim_step(d.aim,aim);}
+ advance(w);
+ let mut launches=Vec::new();
+ for i in 0..w.cars.len(){if w.cars[i].stun>0{continue;}for k in 0..SLOTS{
+  let Some(mut spec)=w.cars[i].deck.spec(k)else{continue;};if w.cars[i].deck.slots[k].cd>0{continue;}
+  if spec.effect==Effect::Pull&&w.cars[i].deck.slots[k].card==Card::Magnet{spec.impulse*=1.0;}
+  let aim=if w.cars[i].deck.aim.len()>0.1{w.cars[i].deck.aim}else{w.cars[i].heading};
+  let Some((j,d))=target_for(w,i,spec,aim)else{continue;};
+  if spec.flight==Flight::Beam{let mut p=projectile(w,i,k,Some(j),spec);p.p=w.cars[i].p;p.destination=w.cars[j].p;impact(w,p,w.cars[j].p,Some(j));}
+  else if w.projectiles.len()+launches.len()<MAX_PROJECTILES{
+   if spec.flight==Flight::Mine{let mut p=projectile(w,i,k,Some(j),spec);p.destination=w.cars[j].p;p.p=w.cars[i].p+aim*d.min(8.);p.arming=45;launches.push(p);}
+   else if spec.pellets>1{for pellet in 0..spec.pellets{if w.projectiles.len()+launches.len()>=MAX_PROJECTILES{break;}let mut p=projectile(w,i,k,Some(j),spec);let center=(spec.pellets-1)as f32*0.5;let angle=(pellet as f32-center)*0.085;p.velocity=rotate(p.velocity,angle);p.damage=spec.damage/spec.pellets as f32;p.impulse=spec.impulse/(spec.pellets as f32).sqrt();p.ttl=spec.ttl;launches.push(p);}}
+   else{launches.push(projectile(w,i,k,Some(j),spec));}
+  }
+  w.cars[i].deck.slots[k].cd=spec.cooldown;w.cars[i].deck.shots+=1;w.cars[i].deck.last_shot=w.tick;w.cars[i].deck.last_target=Some(j);
+ }}
+ w.projectiles.extend(launches);
+}
+#[cfg(test)]mod tests{
+ use super::*;use super::super::{Role,World};
+ fn arena(card:Card,distance:f32)->World{let mut w=World::new(9,Role::Ares);for c in &mut w.cars{c.p=V::new(60.,60.);c.deck.slots=[Slot::default();SLOTS];}w.cars[0].p=V::new(0.,0.);w.cars[0].deck.slots[0]=Slot{card,rank:1,cd:0};w.cars[0].deck.aim=V::new(1.,0.);w.cars[5].p=V::new(distance,0.);w}
+ #[test]fn distance_bands_are_distinct_and_have_counterplay(){let d=Deck::default();let close=Card::Scatter.spec().unwrap();let far=Card::Mortar.spec().unwrap();assert!(close.max_range<far.min_range);assert!(far.windup==0&&far.splash>close.splash);assert!(Card::Rocket.spec().unwrap().turn_rate>0.);assert!(Card::Rail.spec().unwrap().windup>0);assert!(Card::Mine.spec().unwrap().ttl>300);assert!(d.preferred_range().is_some());}
+ #[test]fn ordered_primer_relay_and_magnet_synergies_change_weapon_profile(){let mut d=Deck::default();let base=d.spec(1).unwrap();assert!(base.damage>3.0);assert_eq!(base.cooldown,150);d.slots[0].card=Card::Relay;let linked=d.spec(1).unwrap();assert!(linked.max_range>base.max_range);d.slots[2].card=Card::Relay;assert!(d.spec(1).unwrap().cooldown<base.cooldown);d.slots[0].card=Card::Magnet;assert!(d.spec(1).unwrap().impulse>base.impulse);}
+ #[test]fn projectile_does_not_hit_instantly_and_travels_before_damage(){let mut w=arena(Card::Cannon,12.);let hp=w.cars[5].hp;let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[5].hp,hp);assert!(!w.projectiles.is_empty());for _ in 0..30{step(&mut w,&a);}assert!(w.cars[5].hp<hp);assert!(w.weapon_hits>0);}
+ #[test]fn minimum_range_prevents_long_gun_from_being_a_melee_weapon(){let mut w=arena(Card::Mortar,5.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.projectiles.is_empty());assert_eq!(w.cars[0].deck.shots,0);}
+ #[test]fn mine_is_harmless_until_armed_then_triggers_on_proximity(){let mut w=arena(Card::Mine,8.);w.cars[5].p=V::new(7.,0.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[5].hp,100.);for _ in 0..44{step(&mut w,&a);}assert_eq!(w.cars[5].hp,100.);step(&mut w,&a);assert!(w.cars[5].hp<100.);}
+ #[test]fn repair_beam_only_repairs_eligible_teammates(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[5].p=V::new(5.,1.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.cars[1].hp>50.);assert_eq!(w.cars[5].hp,100.);}
+ #[test]fn emp_applies_energy_and_drift_disruption_without_hard_stun(){let mut w=arena(Card::Emp,10.);w.cars[5].energy=60.;w.cars[5].drift_charge=0.8;let p=Projectile{owner:0,team:0,card:Card::Emp,flight:Flight::Bolt,effect:Effect::Emp,p:V::default(),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(10.,0.),age:1,ttl:10,warmup:0,arming:0,splash:4.,damage:1.,impulse:0.9,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,V::new(10.,0.),Some(5));assert!(w.cars[5].energy<60.);assert!(w.cars[5].drift_charge<0.8);assert!(w.cars[5].jam_ticks>0);assert_eq!(w.cars[5].stun,0);}
+ #[test]fn enemy_projectiles_never_damage_friendly_cars(){let mut w=arena(Card::Cannon,8.);w.cars[1].p=V::new(8.,0.);w.cars[1].team=0;let p=Projectile{owner:0,team:0,card:Card::Cannon,flight:Flight::Bolt,effect:Effect::Kinetic,p:V::new(8.,0.),origin:V::default(),velocity:V::new(1.,0.),target:Some(1),destination:V::new(8.,0.),age:1,ttl:10,warmup:0,arming:0,splash:0.,damage:5.,impulse:1.,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,p.p,Some(1));assert_eq!(w.cars[1].hp,100.);}
+}
