@@ -25,7 +25,7 @@ impl Card{
    Self::Mine=>Spec::new(0.,14.,8.,240,6.0,2.5,0.,3.8,0.80,0.,45,600,1,Mine,Explosive),
    Self::Emp=>Spec::new(5.,20.,13.,240,1.0,0.9,28.,3.5,0.93,0.,0,70,1,Bolt,Emp),
    Self::Drone=>Spec::new(10.,30.,21.,300,4.0,1.0,8.,1.4,0.90,0.075,0,240,1,Drone,Explosive),
-   Self::Repair=>Spec::new(0.,18.,10.,180,9.0,0.,0.,0.,0.82,0.,0,1,1,Beam,Repair),
+   Self::Repair=>Spec::new(0.,18.,10.,180,8.0,0.,0.,0.,0.82,0.,0,1,1,Beam,Repair),
    _=>return None,
   };
   Some(s)
@@ -113,7 +113,7 @@ fn target_for(w:&World,i:usize,slot_index:usize,s:Spec,aim:V)->Option<(usize,f32
  let c=&w.cars[i];(0..w.cars.len()).filter_map(|j|{
   if j==i||w.duel&&j%5!=0{return None;}let t=&w.cars[j];let support=matches!(s.effect,Effect::Repair|Effect::Rescue);
   if (t.team==c.team)!=support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
-  if support&&s.effect==Effect::Repair&&t.hp>=94.{return None;}
+  if support&&s.effect==Effect::Repair&&(t.hp>=94.||t.jam_ticks>0){return None;}
   if support&&s.effect==Effect::Rescue&&(c.p.len()<=t.p.len()+2.||(c.p-t.p).dot(t.p.unit())<=0.5){return None;}
   if support&&s.effect==Effect::Rescue&&!w.needs_help(j){return None;}
   let delta=t.p-c.p;let d=delta.len();if d<s.min_range||d>s.max_range||d<0.1||delta.unit().dot(aim)<s.cone{return None;}
@@ -204,7 +204,8 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
  #[test]fn projectile_does_not_hit_instantly_and_travels_before_damage(){let mut w=arena(Card::Cannon,12.);let hp=w.cars[5].hp;let p=Projectile{owner:0,team:0,slot:0,card:Card::Cannon,flight:Flight::Bolt,effect:Effect::Kinetic,turn_rate:0.,p:V::default(),origin:V::default(),velocity:V::new(34.,0.),target:Some(5),destination:V::new(12.,0.),max_range:24.,age:0,ttl:70,warmup:0,arming:0,splash:0.55,damage:3.,impulse:0.45,pierce:0,last_hit:None,travelled:0.};w.projectiles.push(p);advance(&mut w);assert_eq!(w.cars[5].hp,hp);assert!(w.projectiles[0].p.x>0.5);for _ in 0..30{advance(&mut w);}assert!(w.cars[5].hp<hp);assert!(w.weapon_hits>0);}
  #[test]fn minimum_range_prevents_long_gun_from_being_a_melee_weapon(){let mut w=arena(Card::Mortar,5.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.projectiles.is_empty());assert_eq!(w.cars[0].deck.shots,0);}
  #[test]fn mine_is_harmless_until_armed_then_triggers_on_proximity(){let mut w=arena(Card::Mine,8.);w.cars[5].p=V::new(7.,0.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[5].hp,100.);for _ in 0..44{step(&mut w,&a);}assert_eq!(w.cars[5].hp,100.);step(&mut w,&a);assert!(w.cars[5].hp<100.);}
- #[test]fn repair_beam_only_repairs_eligible_teammates(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[5].p=V::new(5.,1.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.cars[1].hp>50.);assert_eq!(w.cars[5].hp,100.);}
+ #[test]fn emp_jam_suppresses_repair_beams_until_the_disruption_ends(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[1].jam_ticks=30;let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[1].hp,50.);assert_eq!(w.cars[0].deck.shots,0);w.cars[1].jam_ticks=0;step(&mut w,&a);assert!(w.cars[1].hp>50.);assert!(w.cars[0].deck.supported>0);}
+#[test]fn repair_beam_only_repairs_eligible_teammates(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[5].p=V::new(5.,1.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.cars[1].hp>50.);assert_eq!(w.cars[5].hp,100.);}
  #[test]fn emp_applies_energy_and_drift_disruption_without_hard_stun(){let mut w=arena(Card::Emp,10.);w.cars[5].energy=60.;w.cars[5].drift_charge=0.8;let p=Projectile{owner:0,team:0,slot:0,card:Card::Emp,flight:Flight::Bolt,effect:Effect::Emp,turn_rate:0.,p:V::default(),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(10.,0.),max_range:20.,age:1,ttl:10,warmup:0,arming:0,splash:4.,damage:1.,impulse:0.9,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,V::new(10.,0.),Some(5));assert!(w.cars[5].energy<60.);assert!(w.cars[5].drift_charge<0.8);assert!(w.cars[5].jam_ticks>0);assert_eq!(w.cars[5].stun,0);}
  #[test]fn magnet_combo_prioritizes_the_marked_target_over_a_nearer_enemy(){let mut w=arena(Card::Magnet,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Magnet,rank:1,cd:0};w.cars[0].deck.slots[1]=Slot{card:Card::Cannon,rank:1,cd:0};w.cars[5].p=V::new(8.,0.);w.cars[6].p=V::new(10.,0.);w.cars[0].deck.mark=Some((1,6,500));let spec=w.cars[0].deck.spec(1).unwrap();assert_eq!(target_for(&w,0,1,spec,V::new(1.,0.)).unwrap().0,6);}
 #[test]fn magnet_and_harpoon_pull_toward_the_firing_vehicle(){let mut w=arena(Card::Magnet,8.);let p=Projectile{owner:0,team:0,slot:0,card:Card::Magnet,flight:Flight::Bolt,effect:Effect::Pull,turn_rate:0.,p:V::new(8.,0.),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(8.,0.),max_range:22.,age:1,ttl:58,warmup:0,arming:0,splash:0.,damage:0.,impulse:-1.1,pierce:0,last_hit:None,travelled:8.};impact(&mut w,p,p.p,Some(5));assert!(w.cars[5].v.x<0.);}

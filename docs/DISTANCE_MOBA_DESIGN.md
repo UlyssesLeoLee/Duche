@@ -66,10 +66,10 @@ Values are initial tuning targets, in metres and 60 Hz simulation ticks. They ar
 | Magnet | 7–22 | 14 | 3.50 s | Pull impulse | Pulls enemy toward the shooter; the next slot's kinetic/explosive weapon prioritizes the marked target and gains a combo bonus |
 | Harpoon | 6–22 | 15 | 4.00 s | 1.5 + pull impulse | Pulls target toward the firing vehicle; high-value near the rim, risky if the shooter is badly positioned |
 | Mine Layer | 0–14 | 8 | 4.00 s | 6.0 in 3.8 m blast | Stationary mine arms after 0.75 s, expires after 10 s; visible and avoidable |
-| EMP Pulse | 5–20 | 13 | 4.00 s | 1.0 + disruption | 3.5 m blast drains up to 18 energy, reduces drift charge and weakens drive for 1.5 s; no hard stun |
+| EMP Pulse | 5–20 | 13 | 4.00 s | 1.0 + disruption | 3.5 m blast drains up to 18 energy, reduces drift charge, weakens drive and suppresses incoming Repair beams for 1.5 s; no hard stun |
 | Hunter Drone | 10–30 | 21 | 5.00 s | 4.0 in 1.4 m blast | Slow guided hunter with bounded turning and finite life; can be outrun or broken by smoke |
 | Rescue Beam | 0–18 | 10 | 5.00 s | Ally pull / rescue attribution | Instant readable support beam; only eligible distressed allies |
-| Repair Beam | 0–18 | 10 | 3.00 s | 9 base HP, rank-scaled, plus 3 energy | Instant ally-only support; cannot damage enemies |
+| Repair Beam | 0–18 | 10 | 3.00 s | 8 base HP, rank-scaled, plus 3 energy | Instant ally-only support; cannot damage enemies; blocked on EMP-jammed allies |
 
 ### Design constraints
 
@@ -78,7 +78,7 @@ Values are initial tuning targets, in metres and 60 Hz simulation ticks. They ar
 - Rocket and drone turning is capped per tick. Smoke removes their lock; they continue on their last heading.
 - Mortar aims at a predicted location, not a permanently attached target. Its warning ring gives the defender a response window.
 - Mine is stationary, visible, proximity-triggered and time-limited.
-- EMP creates a short control/energy disadvantage, not a stun-lock.
+- EMP creates a short control/energy disadvantage and a 1.5 s repair-beam suppression window, not a stun-lock; Rescue extraction remains available.
 - Support weapons only select teammates. Damage weapons never deal friendly fire.
 - Projectile count is capped to bound server work and network state size.
 
@@ -193,7 +193,7 @@ Required automated tests:
 - Rail wind-up and pierce count.
 - Mortar fixed impact point, visible warning duration and successful dodge.
 - Mine arming delay, trigger radius and expiry.
-- EMP energy / drift / drive disruption without hard stun.
+- EMP energy / drift / drive disruption, repair suppression and recovery without hard stun.
 - Repair / Rescue target only eligible allies.
 - Primer / Relay / Magnet / Harpoon / EMP / Repair / Rescue slot-order interactions and AI-readable synergy state.
 - Projectile cap and finite state under maximum fire.
