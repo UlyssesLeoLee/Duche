@@ -50,11 +50,11 @@ jobs:
           set -o pipefail
           cargo run --release -p nemesis-server --bin ice-audit | tee screenshots/ice-audit.log
           grep -q 'ICE_CASES=50' screenshots/ice-audit.log
-      - name: Compare four starting builds in 288 paired side-swapped matches
+      - name: Compare six emergent builds in 720 paired side-swapped matches
         run: |
           set -o pipefail
           cargo run --release -p nemesis-server --bin ice-build-audit | tee screenshots/ice-build-audit.log
-          grep -q 'ICE_BUILD_CASES=288' screenshots/ice-build-audit.log
+          grep -q 'ICE_BUILD_CASES=720' screenshots/ice-build-audit.log
           /usr/bin/python3 scripts/verify_ice_build_balance.py
       - name: Render Ice Breakout actual gameplay
         run: bash scripts/render_ice.sh
