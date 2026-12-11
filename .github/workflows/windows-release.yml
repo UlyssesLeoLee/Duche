@@ -1,0 +1,61 @@
+name: Windows x64 installer release
+on:
+  push:
+    branches: [agent-bridge-server-authority]
+    paths:
+      - '.github/workflows/windows-release.yml'
+      - 'packaging/windows/**'
+      - 'scripts/build-windows-installer.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duche-windows-preview-1
+  cancel-in-progress: true
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target-windows'
+      - name: Verify core rules
+        run: cargo test -p nemesis-core
+      - name: Build native Windows binaries, install and uninstall
+        shell: pwsh
+        run: ./scripts/build-windows-installer.ps1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: duche-windows-x64-installer
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: installer
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: duche-windows-x64-installer
+          path: dist
+      - name: Publish validated preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          tag=v0.3.0-preview.1
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite an immutable preview."
+            exit 1
+          fi
+          gh release create "$tag" Duche-0.3.0-preview.1-Windows-x64-Setup.exe Duche-0.3.0-preview.1-source.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Duche 0.3.0 Preview 1 - Windows x64" --prerelease --notes "Native Windows x64 per-user installer. Includes Ice Breakout 5v5, Ice Duel, Traffic Roguelite, local Rust authority, game assets and uninstall support. Native build and silent install/uninstall smoke test required. Unsigned prerelease; actual Windows GPU playtest and commercial quality not yet certified. See SHA256SUMS.txt and the corresponding source archive."
