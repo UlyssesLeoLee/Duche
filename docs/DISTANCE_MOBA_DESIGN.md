@@ -114,6 +114,13 @@ These are role biases for the initial draft pool, not exclusive weapon locks. Eq
 ## 7. Ordered equipment and emergent builds
 
 Six slots are a sequence, not an unordered inventory. Current adjacency rules:
+- Primer before a weapon: +45% weapon damage at rank 1.
+- Relay before a weapon: extends that weapon maximum range; Relay after a weapon reduces that weapon cooldown.
+- Magnet, Harpoon or EMP before a kinetic / explosive weapon: the setup hit marks the target for the next slot; the follow-up prioritizes that target and gains +10% damage and +25% impulse.
+- Repair → Rescue: extends rescue range by 20% and increases outward rescue impulse by 25%.
+- Rescue → Repair: increases the following repair beam healing by 25%; repair rank scales healing.
+- AI observations expose active_synergies and combo_mark; local and server tactical prompts reason about ordered chains rather than sorting by isolated DPS.
+
 
 - Primer before a weapon: +45% weapon damage at rank 1.
 - Relay before a weapon: +30% maximum range at rank 1.
@@ -183,7 +190,7 @@ Required automated tests:
 - Mine arming delay, trigger radius and expiry.
 - EMP energy / drift / drive disruption without hard stun.
 - Repair / Rescue target only eligible allies.
-- Primer / Relay / Magnet slot-order interactions.
+- Primer / Relay / Magnet / Harpoon / EMP / Repair / Rescue slot-order interactions and AI-readable synergy state.
 - Projectile cap and finite state under maximum fire.
 - Deterministic match replay with fixed seed.
 - 5v5 policy tournament, role swaps and mirrored team-side runs.
@@ -193,7 +200,7 @@ A build passing is not proof of balance or fun. A weapon should not be promoted 
 
 ## 12. Known implementation boundaries
 
-Implemented code includes weapon profiles, server-side projectile travel, impact / splash / shooter-directed pull / EMP / repair effects, role-specific draft choices (including Magnet for Phantom/Nemesis), marked-target combo priority, and projectile state in the authoritative world. The client now renders distinct silhouettes for rail shots, rockets, harpoons/magnets, mines/EMP rings, and ballistic shells, alongside Mortar/Mine telegraphs. Full terrain occlusion, bespoke vehicle-mounted weapon models, ranked telemetry and large-scale human balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
+Implemented code includes weapon profiles, server-side projectile travel, impact / splash / shooter-directed pull / EMP / repair effects, role-specific draft choices (including Magnet for Phantom/Nemesis), marked-target combo priority, Harpoon/EMP setup chains, Repair/Rescue support chains, AI-readable synergy telemetry, and projectile state in the authoritative world. The client now renders distinct silhouettes for rail shots, rockets, harpoons/magnets, mines/EMP rings, and ballistic shells, alongside Mortar/Mine telegraphs. Full terrain occlusion, bespoke vehicle-mounted weapon models, ranked telemetry and large-scale human balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
 
 ## 13. Requirements and verification traceability
 
