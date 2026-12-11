@@ -79,7 +79,7 @@ impl Deck{
 fn aim_step(current:V,target:V)->V{let from=if current.len()<0.1{target}else{current};let a=from.z.atan2(from.x);let b=target.z.atan2(target.x);let d=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let a=a+d.clamp(-0.10,0.10);V::new(a.cos(),a.sin())}
 fn rotate(v:V,angle:f32)->V{let(c,s)=(angle.cos(),angle.sin());V::new(v.x*c-v.z*s,v.x*s+v.z*c)}
 fn distance(a:V,b:V)->f32{(a-b).len()}
-fn target_for(w:&World,i:usize,s:Spec,aim:V)->Option<(usize,f32)>{
+fn target_for(w:&World,i:usize,k:usize,s:Spec,aim:V)->Option<(usize,f32)>{
  let c=&w.cars[i];(0..w.cars.len()).filter_map(|j|{
   if j==i||w.duel&&j%5!=0{return None;}let t=&w.cars[j];let support=matches!(s.effect,Effect::Repair|Effect::Rescue);
   if (t.team==c.team)!=support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
@@ -89,7 +89,7 @@ fn target_for(w:&World,i:usize,s:Spec,aim:V)->Option<(usize,f32)>{
   let delta=t.p-c.p;let d=delta.len();if d<s.min_range||d>s.max_range||d<0.1||delta.unit().dot(aim)<s.cone{return None;}
   Some((j,d))
  }).max_by(|(j,dj),(k,dk)|{
-  let score=|j:usize,d:f32|{let t=&w.cars[j];if s.effect==Effect::Repair||s.effect==Effect::Rescue{(100.-t.hp)*0.04+if t.stun>0{2.}else{0.}-d*0.03}else{(if t.outside{1.8}else{0.})+(100.-t.hp)*0.006-d*0.018+if t.shield>0{-0.3}else{0.}}};
+  let score=|j:usize,d:f32|{let t=&w.cars[j];if !support&&w.cars[i].deck.mark.is_some_and(|(slot,target,until)|slot==k&&target==j&&w.tick<=until){1_000.+(100.-t.hp)*0.01-d*0.001}else if s.effect==Effect::Repair||s.effect==Effect::Rescue{(100.-t.hp)*0.04+if t.stun>0{2.}else{0.}-d*0.03}else{(if t.outside{1.8}else{0.})+(100.-t.hp)*0.006-d*0.018+if t.shield>0{-0.3}else{0.}}};
   score(*j,*dj).total_cmp(&score(*k,*dk))
  })
 }
@@ -117,7 +117,7 @@ fn impact(w:&mut World,p:Projectile,center:V,direct:Option<usize>){
   if p.effect==Effect::Emp{t.energy=(t.energy-18.*fall).max(0.);t.drift_charge=(t.drift_charge-0.45*fall).max(0.);t.jam_ticks=t.jam_ticks.max(90);t.cd[0]=t.cd[0].max(36);}
   radial_touch(w,owner,j,impulse,support);
   if chain{w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
-  if p.card==Card::Magnet{let next=p.slot as usize+1;if next<SLOTS&&w.cars[owner].deck.slots[next].card.spec().is_some_and(|s|matches!(s.effect,Effect::Kinetic|Effect::Explosive)){w.cars[owner].deck.mark=Some((next,j,w.tick+120));}}
+  if p.card==Card::Magnet{let next=p.slot as usize+1;if next<SLOTS{if let Some(next_spec)=w.cars[owner].deck.spec(next).filter(|s|matches!(s.effect,Effect::Kinetic|Effect::Explosive)){let ready=w.cars[owner].deck.slots[next].cd.max(next_spec.cooldown);w.cars[owner].deck.mark=Some((next,j,w.tick+ready+180));}}}
   if support{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;w.rescues+=1;}else{w.weapon_hits+=1;}
  }
 }
@@ -145,7 +145,7 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
   let Some(mut spec)=w.cars[i].deck.spec(k)else{continue;};if w.cars[i].deck.slots[k].cd>0{continue;}
   if spec.effect==Effect::Pull&&w.cars[i].deck.slots[k].card==Card::Magnet{spec.impulse*=1.0;}
   let aim=if w.cars[i].deck.aim.len()>0.1{w.cars[i].deck.aim}else{w.cars[i].heading};
-  let Some((j,d))=target_for(w,i,spec,aim)else{continue;};
+  let Some((j,d))=target_for(w,i,k,spec,aim)else{continue;};
   if spec.flight==Flight::Beam{let mut p=projectile(w,i,k,Some(j),spec);p.p=w.cars[i].p;p.destination=w.cars[j].p;impact(w,p,w.cars[j].p,Some(j));}
   else if w.projectiles.len()+launches.len()<MAX_PROJECTILES{
    if spec.flight==Flight::Mine{let mut p=projectile(w,i,k,Some(j),spec);p.destination=w.cars[j].p;p.p=w.cars[i].p+aim*d.min(8.);p.arming=45;launches.push(p);}
@@ -166,7 +166,8 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
  #[test]fn mine_is_harmless_until_armed_then_triggers_on_proximity(){let mut w=arena(Card::Mine,8.);w.cars[5].p=V::new(7.,0.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[5].hp,100.);for _ in 0..44{step(&mut w,&a);}assert_eq!(w.cars[5].hp,100.);step(&mut w,&a);assert!(w.cars[5].hp<100.);}
  #[test]fn repair_beam_only_repairs_eligible_teammates(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[5].p=V::new(5.,1.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.cars[1].hp>50.);assert_eq!(w.cars[5].hp,100.);}
  #[test]fn emp_applies_energy_and_drift_disruption_without_hard_stun(){let mut w=arena(Card::Emp,10.);w.cars[5].energy=60.;w.cars[5].drift_charge=0.8;let p=Projectile{owner:0,team:0,slot:0,card:Card::Emp,flight:Flight::Bolt,effect:Effect::Emp,turn_rate:0.,p:V::default(),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(10.,0.),max_range:20.,age:1,ttl:10,warmup:0,arming:0,splash:4.,damage:1.,impulse:0.9,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,V::new(10.,0.),Some(5));assert!(w.cars[5].energy<60.);assert!(w.cars[5].drift_charge<0.8);assert!(w.cars[5].jam_ticks>0);assert_eq!(w.cars[5].stun,0);}
- #[test]fn magnet_marks_and_empowers_the_next_slot_hit(){let mut w=arena(Card::Magnet,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Magnet,rank:1,cd:0};w.cars[0].deck.slots[1]=Slot{card:Card::Cannon,rank:1,cd:180};let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);for _ in 0..20{step(&mut w,&a);}assert!(w.cars[0].deck.mark.is_some());w.cars[0].deck.slots[1].cd=0;for _ in 0..25{step(&mut w,&a);}assert_eq!(w.cars[0].deck.linked,1);}
+ #[test]fn magnet_combo_prioritizes_the_marked_target_over_a_nearer_enemy(){let mut w=arena(Card::Magnet,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Magnet,rank:1,cd:0};w.cars[0].deck.slots[1]=Slot{card:Card::Cannon,rank:1,cd:0};w.cars[5].p=V::new(8.,0.);w.cars[6].p=V::new(10.,0.);w.cars[0].deck.mark=Some((1,6,500));let spec=w.cars[0].deck.spec(1).unwrap();assert_eq!(target_for(&w,0,1,spec,V::new(1.,0.)).unwrap().0,6);}
+#[test]fn magnet_marks_and_empowers_the_next_slot_hit(){let mut w=arena(Card::Magnet,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Magnet,rank:1,cd:0};w.cars[0].deck.slots[1]=Slot{card:Card::Cannon,rank:1,cd:180};let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);for _ in 0..20{step(&mut w,&a);}assert!(w.cars[0].deck.mark.is_some());w.cars[0].deck.slots[1].cd=0;for _ in 0..25{step(&mut w,&a);}assert_eq!(w.cars[0].deck.linked,1);}
 #[test]fn rocket_lock_breaks_on_smoke_and_turning_is_bounded(){let mut w=arena(Card::Rocket,20.);let p=Projectile{owner:0,team:0,slot:0,card:Card::Rocket,flight:Flight::Guided,effect:Effect::Explosive,turn_rate:0.035,p:V::default(),origin:V::default(),velocity:V::new(12.,0.),target:Some(5),destination:V::new(20.,0.),max_range:34.,age:0,ttl:210,warmup:0,arming:0,splash:2.8,damage:6.,impulse:1.8,pierce:0,last_hit:None,travelled:0.};w.cars[5].smoke_ticks=100;w.projectiles.push(p);advance(&mut w);assert_eq!(w.projectiles[0].target,None);assert!((w.projectiles[0].velocity.x-12.).abs()<0.001);assert!(w.projectiles[0].p.x>0.1);}
 #[test]fn mortar_telegraph_is_a_fixed_point_that_can_be_dodged(){let mut w=arena(Card::Mortar,10.);w.cars[5].p=V::new(10.,0.);w.cars[6].p=V::new(10.,1.);let p=Projectile{owner:0,team:0,slot:0,card:Card::Mortar,flight:Flight::Mortar,effect:Effect::Explosive,turn_rate:0.,p:V::default(),origin:V::default(),velocity:V::new(10.,0.),target:Some(5),destination:V::new(10.,0.),max_range:44.,age:0,ttl:2,warmup:0,arming:0,splash:4.4,damage:8.,impulse:2.2,pierce:0,last_hit:None,travelled:0.};w.projectiles.push(p);advance(&mut w);assert_eq!(w.cars[5].hp,100.);w.cars[5].p=V::new(18.,0.);advance(&mut w);assert_eq!(w.cars[5].hp,100.);assert!(w.cars[6].hp<100.);}
 #[test]fn rail_windup_is_visible_and_the_shot_only_moves_after_charge(){let mut w=arena(Card::Rail,12.);let p=Projectile{owner:0,team:0,slot:0,card:Card::Rail,flight:Flight::Rail,effect:Effect::Kinetic,turn_rate:0.,p:V::default(),origin:V::default(),velocity:V::new(76.,0.),target:Some(5),destination:V::new(12.,0.),max_range:38.,age:0,ttl:64,warmup:24,arming:0,splash:0.,damage:7.5,impulse:1.6,pierce:1,last_hit:None,travelled:0.};w.projectiles.push(p);for _ in 0..10{advance(&mut w);}assert_eq!(w.projectiles[0].p.x,0.);assert_eq!(w.cars[5].hp,100.);for _ in 0..30{advance(&mut w);}assert!(w.cars[5].hp<100.);}
