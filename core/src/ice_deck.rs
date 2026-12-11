@@ -44,7 +44,7 @@ pub struct Spec{
 impl Spec{const fn new(min_range:f32,max_range:f32,optimal_range:f32,cooldown:u32,damage:f32,impulse:f32,speed:f32,splash:f32,cone:f32,turn_rate:f32,windup:u16,ttl:u16,pellets:u8,flight:Flight,effect:Effect)->Self{Self{min_range,max_range,optimal_range,cooldown,damage,impulse,speed,splash,cone,turn_rate,windup,ttl,pellets,flight,effect}}}
 #[derive(Clone,Copy,Debug,Serialize,Deserialize)]
 pub struct Projectile{
- pub owner:u8,pub team:u8,pub card:Card,pub flight:Flight,pub effect:Effect,
+ pub owner:u8,pub team:u8,pub slot:u8,pub card:Card,pub flight:Flight,pub effect:Effect,pub turn_rate:f32,
  pub p:V,pub origin:V,pub velocity:V,pub target:Option<u8>,pub destination:V,
  pub age:u16,pub ttl:u16,pub warmup:u16,pub arming:u16,pub splash:f32,
  pub damage:f32,pub impulse:f32,pub pierce:u8,pub last_hit:Option<u8>,pub travelled:f32,
@@ -99,7 +99,7 @@ fn projectile(w:&World,i:usize,k:usize,target:Option<usize>,spec:Spec)->Projecti
  let mut velocity=aim*spec.speed;
  if spec.flight==Flight::Mortar{velocity=(destination-c.p)*(60./flight_ticks.max(1)as f32);}
  let p=if spec.flight==Flight::Mine{c.p+aim*destination_distance(c.p,destination).min(8.)}else{c.p};
- Projectile{owner:i as u8,team:c.team as u8,card:c.deck.slots[k].card,flight:spec.flight,effect:spec.effect,p,origin:c.p,velocity,target:target.map(|j|j as u8),destination,age:0,ttl:if spec.flight==Flight::Mortar{flight_ticks}else{spec.ttl},warmup:spec.windup,arming:if spec.flight==Flight::Mine{45}else{0},splash:spec.splash,damage:spec.damage,impulse:spec.impulse,pierce:if spec.flight==Flight::Rail{1}else{0},last_hit:None,travelled:0.}
+ Projectile{owner:i as u8,team:c.team as u8,slot:k as u8,card:c.deck.slots[k].card,flight:spec.flight,effect:spec.effect,turn_rate:spec.turn_rate,p,origin:c.p,velocity,target:target.map(|j|j as u8),destination,age:0,ttl:if spec.flight==Flight::Mortar{flight_ticks}else{spec.ttl},warmup:spec.windup,arming:if spec.flight==Flight::Mine{45}else{0},splash:spec.splash,damage:spec.damage,impulse:spec.impulse,pierce:if spec.flight==Flight::Rail{1}else{0},last_hit:None,travelled:0.}
 }
 fn destination_distance(a:V,b:V)->f32{(b-a).len()}
 fn radial_touch(w:&mut World,owner:usize,target:usize,impulse:V,support:bool){let radial=impulse.dot(w.cars[target].p.unit());if support&&radial>0.3{w.cars[target].ally_touch=Some((owner,w.tick));w.cars[target].enemy_touch=None;}else if !support&&radial< -0.3{w.cars[target].enemy_touch=Some((owner,w.tick));w.cars[target].ally_touch=None;}}
@@ -108,12 +108,14 @@ fn impact(w:&mut World,p:Projectile,center:V,direct:Option<usize>){
  let targets:Vec<usize>=if let Some(j)=direct{vec![j]}else{(0..w.cars.len()).filter(|&j|j!=owner&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&(w.cars[j].p-center).len()<=p.splash.max(0.1)).collect()};
  for j in targets{if j>=w.cars.len()||j==owner{continue;}if support!=(w.cars[j].team==p.team as usize){continue;}let delta=w.cars[j].p-center;let d=delta.len();if p.splash>0.&&d>p.splash{continue;}let fall=if p.splash>0.{(1.-d/p.splash*0.65).clamp(0.25,1.)}else{1.};
   if p.effect==Effect::Repair{let c=&mut w.cars[j];let healed=(9.*fall).min(100.-c.hp);c.hp=(c.hp+9.*fall).min(100.);c.energy=(c.energy+3.*fall).min(c.capacity());if healed>0.1{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;}continue;}
-  let origin_direction=if p.effect==Effect::Pull||p.effect==Effect::Rescue{(p.origin-w.cars[j].p).unit()}else if d>0.01{delta.unit()}else{p.velocity.unit()};
+  let origin_direction=if d>0.01{delta.unit()}else{p.velocity.unit()};
   let t=&mut w.cars[j];let guard=1.-t.deck.slots.iter().filter(|s|s.card==Card::Plating).map(|s|0.15+0.05*s.rank as f32).fold(0.0_f32,f32::max);let shield=if t.shield>0&&!support{0.35}else{1.};
-  if !support{let range=(p.p-p.origin).len().max((p.destination-p.origin).len());let falloff=if range>24.{(1.-(range-24.)/40.).clamp(0.55,1.)}else{1.};t.hp=(t.hp-p.damage*fall*falloff*guard*shield*t.armor.damage()).max(0.);t.last_hit=w.tick;}
-  let impulse=tangent_impulse(t.p,origin_direction,p.impulse*fall*shield/t.mass());t.v=t.v+impulse;
+  if !support{let range=(p.p-p.origin).len().max((p.destination-p.origin).len());let falloff=if range>24.{(1.-(range-24.)/40.).clamp(0.55,1.)}else{1.};t.hp=(t.hp-p.damage*fall*falloff*guard*shield*t.armor.damage()*if chain{1.10}else{1.}).max(0.);t.last_hit=w.tick;}
+  let chain=w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot==p.slot as usize&&target==j&&w.tick<=until);let impulse=tangent_impulse(t.p,origin_direction,p.impulse*fall*shield/t.mass()*if chain{1.25}else{1.});t.v=t.v+impulse;
   if p.effect==Effect::Emp{t.energy=(t.energy-18.*fall).max(0.);t.drift_charge=(t.drift_charge-0.45*fall).max(0.);t.jam_ticks=t.jam_ticks.max(90);t.cd[0]=t.cd[0].max(36);}
   radial_touch(w,owner,j,impulse,support);
+  if chain{w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
+  if p.card==Card::Magnet{let next=p.slot as usize+1;if next<SLOTS&&w.cars[owner].deck.slots[next].card.spec().is_some(){w.cars[owner].deck.mark=Some((next,j,w.tick+120));}}
   if support{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;w.rescues+=1;}else{w.weapon_hits+=1;}
   if !support&&w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot as usize==0&&target==j&&w.tick<=until){w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
  }
@@ -121,10 +123,10 @@ fn impact(w:&mut World,p:Projectile,center:V,direct:Option<usize>){
 fn advance(w:&mut World){
  let mut active=Vec::with_capacity(w.projectiles.len());let shots=std::mem::take(&mut w.projectiles);
  for mut p in shots{
-  p.age=p.age.saturating_add(1);if p.age>=p.ttl&&p.flight!=Flight::Mine{if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}continue;}
+  p.age=p.age.saturating_add(1);if p.age>=p.ttl{if p.flight==Flight::Mine{continue;}if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}continue;}
   if p.flight==Flight::Mine{if p.age>=p.arming{let trigger=(0..w.cars.len()).filter(|&j|w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)).find(|&j|distance(w.cars[j].p,p.p)<3.8);if trigger.is_some(){impact(w,p,p.p,None);continue;}}active.push(p);continue;}
   if p.warmup>0{p.warmup-=1;active.push(p);continue;}
-  if p.flight==Flight::Guided||p.flight==Flight::Drone{if let Some(j)=p.target.map(|x|x as usize).filter(|&j|j<w.cars.len()&&w.cars[j].team!=p.team as usize&&w.cars[j].smoke_ticks==0){let desired=(w.cars[j].p-p.p).unit();let current=p.velocity.unit();let a=current.z.atan2(current.x);let b=desired.z.atan2(desired.x);let delta=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=a+delta.clamp(-0.045,0.045);p.velocity=V::new(angle.cos(),angle.sin())*p.velocity.len();}else{p.target=None;}}
+  if p.flight==Flight::Guided||p.flight==Flight::Drone{if let Some(j)=p.target.map(|x|x as usize).filter(|&j|j<w.cars.len()&&w.cars[j].team!=p.team as usize&&w.cars[j].smoke_ticks==0){let desired=(w.cars[j].p-p.p).unit();let current=p.velocity.unit();let a=current.z.atan2(current.x);let b=desired.z.atan2(desired.x);let delta=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=a+delta.clamp(-p.turn_rate,p.turn_rate);p.velocity=V::new(angle.cos(),angle.sin())*p.velocity.len();}else{p.target=None;}}
   let old=p.p;p.p=p.p+p.velocity*(1./60.);p.travelled+=(p.p-old).len();
   let collision=(0..w.cars.len()).filter(|&j|j!=p.owner as usize&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&Some(j)!=p.last_hit).find(|&j|distance(w.cars[j].p,p.p)<1.55);
   if let Some(j)=collision{impact(w,p,p.p,Some(j));if p.pierce>0{p.pierce-=1;p.last_hit=Some(j);active.push(p);}}
@@ -162,6 +164,6 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
  #[test]fn minimum_range_prevents_long_gun_from_being_a_melee_weapon(){let mut w=arena(Card::Mortar,5.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.projectiles.is_empty());assert_eq!(w.cars[0].deck.shots,0);}
  #[test]fn mine_is_harmless_until_armed_then_triggers_on_proximity(){let mut w=arena(Card::Mine,8.);w.cars[5].p=V::new(7.,0.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[5].hp,100.);for _ in 0..44{step(&mut w,&a);}assert_eq!(w.cars[5].hp,100.);step(&mut w,&a);assert!(w.cars[5].hp<100.);}
  #[test]fn repair_beam_only_repairs_eligible_teammates(){let mut w=arena(Card::Repair,8.);w.cars[0].deck.slots[0]=Slot{card:Card::Repair,rank:1,cd:0};w.cars[1].p=V::new(6.,0.);w.cars[1].team=0;w.cars[1].hp=50.;w.cars[5].p=V::new(5.,1.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert!(w.cars[1].hp>50.);assert_eq!(w.cars[5].hp,100.);}
- #[test]fn emp_applies_energy_and_drift_disruption_without_hard_stun(){let mut w=arena(Card::Emp,10.);w.cars[5].energy=60.;w.cars[5].drift_charge=0.8;let p=Projectile{owner:0,team:0,card:Card::Emp,flight:Flight::Bolt,effect:Effect::Emp,p:V::default(),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(10.,0.),age:1,ttl:10,warmup:0,arming:0,splash:4.,damage:1.,impulse:0.9,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,V::new(10.,0.),Some(5));assert!(w.cars[5].energy<60.);assert!(w.cars[5].drift_charge<0.8);assert!(w.cars[5].jam_ticks>0);assert_eq!(w.cars[5].stun,0);}
- #[test]fn enemy_projectiles_never_damage_friendly_cars(){let mut w=arena(Card::Cannon,8.);w.cars[1].p=V::new(8.,0.);w.cars[1].team=0;let p=Projectile{owner:0,team:0,card:Card::Cannon,flight:Flight::Bolt,effect:Effect::Kinetic,p:V::new(8.,0.),origin:V::default(),velocity:V::new(1.,0.),target:Some(1),destination:V::new(8.,0.),age:1,ttl:10,warmup:0,arming:0,splash:0.,damage:5.,impulse:1.,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,p.p,Some(1));assert_eq!(w.cars[1].hp,100.);}
+ #[test]fn emp_applies_energy_and_drift_disruption_without_hard_stun(){let mut w=arena(Card::Emp,10.);w.cars[5].energy=60.;w.cars[5].drift_charge=0.8;let p=Projectile{owner:0,team:0,slot:0,card:Card::Emp,flight:Flight::Bolt,effect:Effect::Emp,p:V::default(),origin:V::default(),velocity:V::new(1.,0.),target:Some(5),destination:V::new(10.,0.),age:1,ttl:10,warmup:0,arming:0,splash:4.,damage:1.,impulse:0.9,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,V::new(10.,0.),Some(5));assert!(w.cars[5].energy<60.);assert!(w.cars[5].drift_charge<0.8);assert!(w.cars[5].jam_ticks>0);assert_eq!(w.cars[5].stun,0);}
+ #[test]fn enemy_projectiles_never_damage_friendly_cars(){let mut w=arena(Card::Cannon,8.);w.cars[1].p=V::new(8.,0.);w.cars[1].team=0;let p=Projectile{owner:0,team:0,slot:0,card:Card::Cannon,flight:Flight::Bolt,effect:Effect::Kinetic,p:V::new(8.,0.),origin:V::default(),velocity:V::new(1.,0.),target:Some(1),destination:V::new(8.,0.),age:1,ttl:10,warmup:0,arming:0,splash:0.,damage:5.,impulse:1.,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,p.p,Some(1));assert_eq!(w.cars[1].hp,100.);}
 }
