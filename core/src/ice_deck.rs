@@ -95,7 +95,7 @@ fn target_for(w:&World,i:usize,s:Spec,aim:V)->Option<(usize,f32)>{
 fn projectile(w:&World,i:usize,k:usize,target:Option<usize>,spec:Spec)->Projectile{
  let c=&w.cars[i];let aim=if c.deck.aim.len()>0.1{c.deck.aim}else{c.heading};let d=target.map(|j|distance(c.p,w.cars[j].p)).unwrap_or(spec.optimal_range);
  let destination=target.map(|j|{let t=&w.cars[j];if spec.flight==Flight::Mortar{t.p+t.v*(d/spec.speed.max(1.)*0.42)}else{t.p}}).unwrap_or(c.p+aim*spec.optimal_range.min(10.));
- let flight_ticks=if spec.flight==Flight::Mortar{((destination-c.p).len()/spec.speed.max(1.)*60.).ceil()as u16).clamp(12,150)}else{spec.ttl};
+ let flight_ticks=if spec.flight==Flight::Mortar{(((destination-c.p).len()/spec.speed.max(1.)*60.).ceil()as u16).clamp(12,150)}else{spec.ttl};
  let mut velocity=aim*spec.speed;
  if spec.flight==Flight::Mortar{velocity=(destination-c.p)*(60./flight_ticks.max(1)as f32);}
  let p=if spec.flight==Flight::Mine{c.p+aim*destination_distance(c.p,destination).min(8.)}else{c.p};
