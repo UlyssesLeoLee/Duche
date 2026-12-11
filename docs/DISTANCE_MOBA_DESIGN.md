@@ -17,6 +17,9 @@ The ice-bowl mode keeps its defining objective: all five members of a team must 
 | Crossout | Effective range is not one number: optimal range, maximum range, speed, projectile life and damage falloff all matter. | Every weapon has minimum, optimal and maximum range plus speed, cooldown, falloff, turn rate and area radius. |
 | Brawl Stars | Objectives and map control can define a match independently of eliminations. | Rim access, rescue lanes, resource crystals and temporary denial zones matter more than kill count. |
 | Warcraft III Battleships | Auto-attacking equipment builds make slot order and weapon combinations strategically meaningful. | Six-slot autonomous arsenal; slot adjacency changes weapon range, cooldown, damage and follow-up control. |
+| Omega Strikers | Knockback ring-outs, temporary knockouts, neutral power orbs and terrain-specific arena hazards make boundary control a team objective. | Preserve the all-five escape condition; add contested crystals, rim rescue lanes and terrain hazards as strategic resources. |
+| World of Tanks | Shell flight, ballistic arcs, aim dispersion, range-dependent penetration and armor impact angle make shot placement matter. | Keep projectile travel and range falloff authoritative; future armor-angle/cover systems must be explicit rather than hidden damage modifiers. |
+| MechWarrior Online | Weapons distinguish minimum, optimal and maximum range, projectile velocity, beam duration, recycle time and heat; weapon groups support loadout planning. | Make each weapon's distance envelope visible; balance sustained fire against burst, travel time and cooldown, with heat as a possible later resource layer. |
 
 References:
 - Dota attack and projectile mechanics: https://liquipedia.net/dota2/Mechanics and https://liquipedia.net/dota2/Attack_point
@@ -26,6 +29,9 @@ References:
 - Crossout effective range and weapon balancing: https://store.steampowered.com/news/posts/?appgroupname=Crossout&appids=386180&feed=steam_community_announcements and https://mobile.crossout.net/en/news/view/Update-1-37-0
 - Brawl Stars game modes: https://support.supercell.com/brawl-stars/en/articles/game-modes-14.html
 - Warcraft III Battleship reference: https://warcraft.wiki.gg/wiki/Battleship_(Warcraft_III)
+- Omega Strikers arena / ring-out / power orb reference: https://omegastrikers.wiki.gg/wiki/Arenas and https://omegastrikers.wiki.gg/wiki/Playbook
+- World of Tanks shell trajectory and armor angle reference: https://wargaming.net/support/en/products/wot/article/10220/
+- MechWarrior Online weapon range, velocity and duration reference: https://mwo.fandom.com/wiki/Weapons
 
 These are inspiration sources, not claims that Duche reproduces those games' code or exact tuning.
 
