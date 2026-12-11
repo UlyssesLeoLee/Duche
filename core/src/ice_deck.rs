@@ -82,7 +82,7 @@ fn distance(a:V,b:V)->f32{(a-b).len()}
 fn target_for(w:&World,i:usize,s:Spec,aim:V)->Option<(usize,f32)>{
  let c=&w.cars[i];(0..w.cars.len()).filter_map(|j|{
   if j==i||w.duel&&j%5!=0{return None;}let t=&w.cars[j];let support=matches!(s.effect,Effect::Repair|Effect::Rescue);
-  if (t.team==c.team)!=support||t.stun>0&&support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
+  if (t.team==c.team)!=support||t.outside&&support||t.smoke_ticks>0&&s.flight==Flight::Guided{return None;}
   if support&&s.effect==Effect::Repair&&t.hp>=94.{return None;}
   if support&&s.effect==Effect::Rescue&&!w.needs_help(j){return None;}
   let delta=t.p-c.p;let d=delta.len();if d<s.min_range||d>s.max_range||d<0.1||delta.unit().dot(aim)<s.cone{return None;}
@@ -108,16 +108,16 @@ fn impact(w:&mut World,p:Projectile,center:V,direct:Option<usize>){
  let targets:Vec<usize>=if let Some(j)=direct{vec![j]}else{(0..w.cars.len()).filter(|&j|j!=owner&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&(w.cars[j].p-center).len()<=p.splash.max(0.1)).collect()};
  for j in targets{if j>=w.cars.len()||j==owner{continue;}if support!=(w.cars[j].team==p.team as usize){continue;}let delta=w.cars[j].p-center;let d=delta.len();if p.splash>0.&&d>p.splash{continue;}let fall=if p.splash>0.{(1.-d/p.splash*0.65).clamp(0.25,1.)}else{1.};
   if p.effect==Effect::Repair{let c=&mut w.cars[j];let healed=(9.*fall).min(100.-c.hp);c.hp=(c.hp+9.*fall).min(100.);c.energy=(c.energy+3.*fall).min(c.capacity());if healed>0.1{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;}continue;}
+  let chain=w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot==p.slot as usize&&target==j&&w.tick<=until);
   let origin_direction=if d>0.01{delta.unit()}else{p.velocity.unit()};
   let t=&mut w.cars[j];let guard=1.-t.deck.slots.iter().filter(|s|s.card==Card::Plating).map(|s|0.15+0.05*s.rank as f32).fold(0.0_f32,f32::max);let shield=if t.shield>0&&!support{0.35}else{1.};
   if !support{let range=(p.p-p.origin).len().max((p.destination-p.origin).len());let falloff=if range>24.{(1.-(range-24.)/40.).clamp(0.55,1.)}else{1.};t.hp=(t.hp-p.damage*fall*falloff*guard*shield*t.armor.damage()*if chain{1.10}else{1.}).max(0.);t.last_hit=w.tick;}
-  let chain=w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot==p.slot as usize&&target==j&&w.tick<=until);let impulse=tangent_impulse(t.p,origin_direction,p.impulse*fall*shield/t.mass()*if chain{1.25}else{1.});t.v=t.v+impulse;
+  let impulse=tangent_impulse(t.p,origin_direction,p.impulse*fall*shield/t.mass()*if chain{1.25}else{1.});t.v=t.v+impulse;
   if p.effect==Effect::Emp{t.energy=(t.energy-18.*fall).max(0.);t.drift_charge=(t.drift_charge-0.45*fall).max(0.);t.jam_ticks=t.jam_ticks.max(90);t.cd[0]=t.cd[0].max(36);}
   radial_touch(w,owner,j,impulse,support);
   if chain{w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
   if p.card==Card::Magnet{let next=p.slot as usize+1;if next<SLOTS&&w.cars[owner].deck.slots[next].card.spec().is_some(){w.cars[owner].deck.mark=Some((next,j,w.tick+120));}}
   if support{w.cars[owner].assists+=1;w.cars[owner].deck.supported+=1;w.rescues+=1;}else{w.weapon_hits+=1;}
-  if !support&&w.cars[owner].deck.mark.is_some_and(|(slot,target,until)|slot as usize==0&&target==j&&w.tick<=until){w.cars[owner].deck.mark=None;w.cars[owner].deck.linked+=1;}
  }
 }
 fn advance(w:&mut World){
@@ -128,8 +128,8 @@ fn advance(w:&mut World){
   if p.warmup>0{p.warmup-=1;active.push(p);continue;}
   if p.flight==Flight::Guided||p.flight==Flight::Drone{if let Some(j)=p.target.map(|x|x as usize).filter(|&j|j<w.cars.len()&&w.cars[j].team!=p.team as usize&&w.cars[j].smoke_ticks==0){let desired=(w.cars[j].p-p.p).unit();let current=p.velocity.unit();let a=current.z.atan2(current.x);let b=desired.z.atan2(desired.x);let delta=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=a+delta.clamp(-p.turn_rate,p.turn_rate);p.velocity=V::new(angle.cos(),angle.sin())*p.velocity.len();}else{p.target=None;}}
   let old=p.p;p.p=p.p+p.velocity*(1./60.);p.travelled+=(p.p-old).len();
-  let collision=(0..w.cars.len()).filter(|&j|j!=p.owner as usize&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&Some(j)!=p.last_hit).find(|&j|distance(w.cars[j].p,p.p)<1.55);
-  if let Some(j)=collision{impact(w,p,p.p,Some(j));if p.pierce>0{p.pierce-=1;p.last_hit=Some(j);active.push(p);}}
+  let collision=(0..w.cars.len()).filter(|&j|j!=p.owner as usize&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&Some(j)!=p.last_hit.map(|x|x as usize)).find(|&j|distance(w.cars[j].p,p.p)<1.55);
+  if let Some(j)=collision{impact(w,p,p.p,Some(j));if p.pierce>0{p.pierce-=1;p.last_hit=Some(j as u8);active.push(p);}}
   else if p.flight==Flight::Mortar&&distance(p.p,p.destination)<0.8{impact(w,p,p.destination,None);}
   else if p.travelled>48.||p.p.len()>super::LIMIT+5.{if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}}
   else{active.push(p);}
