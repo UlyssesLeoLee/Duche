@@ -17,7 +17,7 @@ impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ar
  fn bot_slots(&self)->[bool;10]{let now=Instant::now();std::array::from_fn(|i|{let s=&self.seats[i];!(s.connected&&s.last.is_some_and(|t|now.duration_since(t)<Duration::from_secs(2)))})}
  fn team_bot_slots(&self,bot_slots:&[bool;10],team:usize)->[bool;10]{std::array::from_fn(|i|bot_slots[i]&&self.world.cars[i].team==team)}
  fn tick(&mut self){if !self.started{self.started=self.humans()==10||(!self.ranked&&self.born.elapsed()>=WAIT);if !self.started{return;}}if self.world.result.is_some(){if self.ended.is_none(){self.ended=Some(Instant::now());}return;}
- let bot_slots=self.bot_slots();for team in 0..2{let team_slots=self.team_bot_slots(&bot_slots,team);self.agents[team].update(&self.world,&team_slots,team);}
+ let bot_slots=self.bot_slots();for i in 0..10{if !bot_slots[i]{self.manual_directives[i]=None;}}for team in 0..2{let team_slots=self.team_bot_slots(&bot_slots,team);self.agents[team].update(&self.world,&team_slots,team);}
  let directives:[Option<Directive>;10]=std::array::from_fn(|i|if !bot_slots[i]{None}else{self.manual_directives[i].filter(|d|self.world.tick<d.expires_tick).map(|d|d.directive).or_else(||self.agents[self.world.cars[i].team].directive_for(i,self.world.tick))});
  let world=&self.world;let seats=&mut self.seats;let inputs=std::array::from_fn(|i|{if bot_slots[i]{if let Some(d)=directives[i]{world.bot_directed(i,d.plan,d.aggression,d.target)}else{world.bot(i)}}else{let s=&mut seats[i];let a=s.pending;s.pending=Input{drive:a.drive,aim:a.aim,..Default::default()};a}});self.world.step(inputs);}
 }
@@ -26,7 +26,7 @@ type Shared=Arc<Mutex<Lobby>>;
 fn random_token()->io::Result<String>{ice_rank::token()}
 fn error(socket:&mut TcpStream,message:&str)->io::Result<()>{write_frame(socket,&Reply::Error{message:message.into()})}
 fn join(l:&mut Lobby,role:Role,wanted:Option<u64>,resume:Option<String>,account:Option<String>,ranked:bool)->io::Result<(u64,usize,u64,String,Option<String>,nemesis_core::ice_net::Rating,bool)>{
- if let Some(token)=resume{let room=wanted.and_then(|id|l.rooms.get_mut(&id).map(|r|(id,r))).ok_or_else(||io::Error::other("room expired"))?;let(id,r)=room;let i=r.seats.iter().position(|s|s.token==token&&s.last.is_some_and(|t|t.elapsed()<=RESUME)).ok_or_else(||io::Error::other("invalid or expired reconnect token"))?;let s=&mut r.seats[i];s.generation+=1;s.connected=true;s.last=Some(Instant::now());s.pending=Input::default();s.seq=0;return Ok((id,i,s.generation,s.token.clone(),None,l.book.users[&s.account],r.ranked));}
+ if let Some(token)=resume{let room=wanted.and_then(|id|l.rooms.get_mut(&id).map(|r|(id,r))).ok_or_else(||io::Error::other("room expired"))?;let(id,r)=room;let i=r.seats.iter().position(|s|s.token==token&&s.last.is_some_and(|t|t.elapsed()<=RESUME)).ok_or_else(||io::Error::other("invalid or expired reconnect token"))?;let s=&mut r.seats[i];s.generation+=1;s.connected=true;s.last=Some(Instant::now());s.pending=Input::default();s.seq=0;r.manual_directives[i]=None;return Ok((id,i,s.generation,s.token.clone(),None,l.book.users[&s.account],r.ranked));}
  let(k,credential)=l.book.authenticate(account,&l.path)?;
  if l.rooms.values().any(|r|r.world.result.is_none()&&r.seats.iter().any(|s|s.account==k)){return Err(io::Error::other("account already in a room; reconnect instead"));}
  let points=l.book.users[&k].points;
@@ -81,8 +81,9 @@ fn mcp_call(lobby:&Shared,name:&str,args:&Value)->Result<Value,String>{
    let l=lobby.lock().map_err(|_|"LOBBY LOCK POISONED")?;
    let room=l.rooms.get(&id).ok_or("ROOM NOT FOUND")?;
    let bots=active_bot_slots(room);
-   let active=(0..10).filter_map(|slot|room.manual_directives[slot].filter(|d|room.world.tick<d.expires_tick).map(|d|json!({"slot":slot,"plan":d.directive.plan,"aggression":d.directive.aggression,"target_slot":d.directive.target,"expires_tick":d.expires_tick}))).collect::<Vec<_>>();
-   Ok(json!({"room_id":id,"provider_status":[{"team":0,"status":room.agents[0].status()},{"team":1,"status":room.agents[1].status()}],"ai_slots":(0..10).filter(|i|bots[*i]).collect::<Vec<_>>(),"manual_directives":active,"physics_rate_hz":60}))
+   let active=(0..10).filter(|&slot|bots[slot]).filter_map(|slot|room.manual_directives[slot].filter(|d|room.world.tick<d.expires_tick).map(|d|json!({"slot":slot,"plan":d.directive.plan,"aggression":d.directive.aggression,"target_slot":d.directive.target,"expires_tick":d.expires_tick}))).collect::<Vec<_>>();
+   let provider_directives=(0..10).filter(|&slot|bots[slot]).filter_map(|slot|room.agents[room.world.cars[slot].team].directive_for(slot,room.world.tick).map(|d|json!({"slot":slot,"plan":d.plan,"team":room.world.cars[slot].team}))).collect::<Vec<_>>();
+   Ok(json!({"room_id":id,"provider_directives":provider_directives,"provider_status":[{"team":0,"status":room.agents[0].status()},{"team":1,"status":room.agents[1].status()}],"ai_slots":(0..10).filter(|i|bots[*i]).collect::<Vec<_>>(),"manual_directives":active,"physics_rate_hz":60}))
   },
   "duche.submit_directives"=>{
    let id=args["room_id"].as_u64().ok_or("room_id must be a positive integer")?;

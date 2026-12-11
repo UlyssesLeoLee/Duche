@@ -19,7 +19,7 @@ pub fn surface_speed(p:V,v:V)->f32{(v.dot(v)+gradient(p).dot(v).powi(2)).sqrt()}
 fn tangent_impulse(p:V,d:V,magnitude:f32)->V{let d=d.unit();d*(magnitude/(1.+gradient(p).dot(d).powi(2)).sqrt())}
 fn curvature(p:V,v:V)->f32{if p.len()>=R{0.}else{4.*H/R.powi(4)*(p.dot(p)*v.dot(v)+2.*p.dot(v).powi(2))}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]pub enum Role{Ares,Phantom,Titan,Nemesis,Hephaestus}
-impl Role{pub const ALL:[Self;5]=[Self::Ares,Self::Phantom,Self::Titan,Self::Nemesis,Self::Hephaestus];pub fn name(self)->&'static str{match self{Self::Ares=>"ARES",Self::Phantom=>"PHANTOM",Self::Titan=>"TITAN",Self::Nemesis=>"NEMESIS",Self::Hephaestus=>"HEPHAESTUS"}}fn stats(self)->(f32,f32,f32){match self{Self::Ares=>(1.2,5.8,21.),Self::Phantom=>(0.8,6.3,23.),Self::Titan=>(1.75,5.6,20.),Self::Nemesis=>(1.05,5.9,21.),Self::Hephaestus=>(1.15,5.8,21.)}}}
+impl Role{pub const ALL:[Self;5]=[Self::Ares,Self::Phantom,Self::Titan,Self::Nemesis,Self::Hephaestus];pub fn name(self)->&'static str{match self{Self::Ares=>"ARES",Self::Phantom=>"PHANTOM",Self::Titan=>"TITAN",Self::Nemesis=>"NEMESIS",Self::Hephaestus=>"HEPHAESTUS"}}pub fn identity(self)->&'static str{match self{Self::Ares=>"INTERCEPTOR",Self::Phantom=>"DRIFT RUNNER",Self::Titan=>"HEAVY GUARD",Self::Nemesis=>"DISRUPTOR",Self::Hephaestus=>"RESCUE ENGINEER"}}fn stats(self)->(f32,f32,f32){match self{Self::Ares=>(1.2,5.8,21.),Self::Phantom=>(0.8,6.3,23.),Self::Titan=>(1.75,5.6,20.),Self::Nemesis=>(1.05,5.9,21.),Self::Hephaestus=>(1.15,5.8,21.)}}}
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]pub enum Weapon{#[default] Stock,Bumper,Pulse,Hook}
 impl Weapon{pub fn name(self)->&'static str{match self{Self::Stock=>"STOCK",Self::Bumper=>"IMPACT BUMPER",Self::Pulse=>"REPULSOR",Self::Hook=>"LONG MAGNET"}}}
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]pub enum Armor{#[default] Stock,Composite,Anchor,Reactive}
@@ -45,6 +45,23 @@ impl World{
  for i in pushes{self.cars[i].pushes_out+=1;self.push_outs+=1;}for i in knocks{self.cars[i].knocks_in+=1;self.knock_ins+=1;}
  let required=if self.duel{1}else{5};let n=self.counts();self.result=if n[0]>=required&&n[1]>=required{Some(Result::Draw)}else if n[0]>=required{Some(Result::Blue)}else if n[1]>=required{Some(Result::Red)}else if self.tick>=MATCH_LIMIT{Some(Result::Draw)}else{None};}
  pub fn needs_help(&self,i:usize)->bool{let c=&self.cars[i];!c.outside&&(c.stun>0||c.hp<40.||(c.p.len()>R*0.55&&c.v.dot(c.p.unit())<1.2&&c.energy<36.))}
+ /// Objective-first tactical hint. Read-only: never changes physics, rewards or AI decisions.
+ pub fn tactical_hint(&self,i:usize)->&'static str{
+  let Some(c)=self.cars.get(i)else{return "WAIT";};
+  if self.result.is_some(){return "MATCH COMPLETE";}
+  if self.duel{return if c.drift_charge>=0.82{"ALIGN / BOOST"}else{"BUILD MOMENTUM"};}
+  let counts=self.counts();let enemy=1-c.team;
+  let ally_help=self.cars.iter().enumerate().any(|(j,a)|j!=i&&a.team==c.team&&self.needs_help(j));
+  if self.needs_help(i){return "REQUEST RESCUE";}
+  if counts[enemy]==4&&matches!(c.role,Role::Ares|Role::Titan|Role::Nemesis)&&counts[c.team]<4{return "DENY FINAL ESCAPE";}
+  if c.outside{return if ally_help{"RESCUE TEAMMATE"}else{"GUARD THE RIM"};}
+  if c.drift_charge>=0.82{return "ALIGN / BOOST";}
+  if c.drafting{return "HOLD DRAFT LINE";}
+  if c.role==Role::Hephaestus&&ally_help{return "SUPPORT TEAMMATE";}
+  if counts[c.team]==4{return "FINAL ESCAPE";}
+  if c.upgrades<2{return "CONTEST CRYSTALS";}
+  "BUILD MOMENTUM"
+ }
  fn drafting_mask(&self)->[bool;10]{
   std::array::from_fn(|i|{
    let follower=&self.cars[i];
@@ -380,6 +397,12 @@ impl World{
  assert!(w.bot(0).boost);
 }
 #[test]fn mvp_ties_use_canonical_seat_not_the_local_view_order(){let mut w=world();w.cars[0].perfect_drifts=1;w.cars[5].perfect_drifts=1;assert_eq!(w.mvp(),Some(0));w.cars.swap(0,5);let expected=w.cars.iter().position(|c|c.seat_id==0).unwrap();assert_eq!(w.mvp(),Some(expected));}
+#[test]fn tactical_hint_prioritizes_objective_and_is_read_only(){
+ let mut w=world();for i in 5..9{w.cars[i].outside=true;}let before=serde_json::to_string(&w).unwrap();
+ assert_eq!(w.tactical_hint(0),"DENY FINAL ESCAPE");assert_eq!(serde_json::to_string(&w).unwrap(),before);
+ w.cars[0].hp=20.;assert_eq!(w.tactical_hint(0),"REQUEST RESCUE");
+ let mut duel=World::new_duel(1,Role::Phantom);duel.cars[0].drift_charge=0.9;assert_eq!(duel.tactical_hint(0),"ALIGN / BOOST");
+}
 #[test]fn mvp_is_absent_when_no_contribution_is_recorded(){assert_eq!(world().mvp(),None);}
 #[test]fn contribution_score_and_mvp_reward_real_teamplay(){
  let mut w=world();w.cars[2].pushes_out=2;w.cars[2].knocks_in=1;w.cars[2].assists=1;w.cars[2].perfect_drifts=2;w.cars[2].deck.linked=1;

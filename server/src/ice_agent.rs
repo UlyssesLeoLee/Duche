@@ -139,6 +139,8 @@ impl AgentBrain {
     pub fn update(&mut self, world: &World, bot_slots: &[bool; 10], team: usize) {
         while let Ok(reply) = self.replies.try_recv() {
             self.pending = false;
+            // Cool down from completion, not request start. Even a timeout gets an observable fallback interval.
+            self.last_request_tick = world.tick.max(1);
             self.status = reply.status;
             if let Some(directives) = reply.directives {
                 for slot in 0..10 {
@@ -149,6 +151,10 @@ impl AgentBrain {
                         }
                     }
                 }
+            } else {
+                // A failed provider must immediately relinquish its stale strategic orders.
+                self.directives.fill(None);
+                self.expires_at.fill(0);
             }
         }
 
@@ -197,6 +203,7 @@ fn car(racer: &nemesis_core::ice::Racer, slot: usize) -> Value {
         "slot": slot,
         "team": racer.team,
         "role": racer.role.name(),
+        "tactical_identity": racer.role.identity(),
         "position": {"x": racer.p.x, "z": racer.p.z, "radius": racer.p.len()},
         "velocity": {
             "x": racer.v.x,
