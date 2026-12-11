@@ -128,10 +128,12 @@ Six slots are a sequence, not an unordered inventory. Current adjacency rules:
 Example builds:
 1. **Needle Train:** Primer → Rail → Relay → Repeater. High precision opening, long-range cadence, but vulnerable during Rail wind-up.
 2. **Breach:** Relay → Rocket → Scatter → Plating. Mid-range guided pressure into close-range punish.
-3. **Rim Shepherd:** Magnet → Harpoon → Flak → Mine. Pull, displace, then deny the escape lane.
+3. **Rim Shepherd:** Magnet → Cannon → Harpoon → Flak → Mine. Mark-and-fire, then pull into a second marked follow-up before denying the escape lane.
 4. **Storm Grid:** Relay → Mortar → Flak → EMP. Area control with high warning windows and poor close-range response.
-5. **Field Hospital:** Relay → Repair → Rescue → Plating. Sustained ally support, weak solo pressure.
+5. **Field Hospital:** Primer → Repair → Rescue → Relay → Plating. Amplified healing, stronger extraction and faster rescue cadence; weak solo pressure.
 6. **Hunter Pack:** Primer → Drone → Repeater → Smoke support. Tracking pressure, countered by smoke and fast route changes.
+7. **Hook & Scatter:** Primer → Harpoon → Scatter → Relay → Plating. Pull a target into close-range burst range, then cycle the burst faster; countered by spacing and shield timing.
+8. **Blackout:** Primer → EMP → Rocket → Relay → Plating. Drain energy and jam first, then send a marked guided follow-up; smoke breaks the Rocket lock.
 
 Emergent-combo guardrails:
 - A setup card can prime only the immediately following offensive slot; a successful follow-up consumes the mark, and the mark has a finite expiry.
