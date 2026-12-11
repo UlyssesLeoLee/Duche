@@ -164,6 +164,14 @@ The objective remains all five allies outside simultaneously. Combat assists are
 - Projectile count is capped at 128. All movement, turn rates and cooldowns are fixed-tick and deterministic.
 - External AI receives weapon ranges, active projectiles, warning zones, team roles and objective state; AI output is a steering / aim / deck-choice suggestion, not authority over damage.
 
+## 11.1 Telemetry snapshot and tuning policy
+
+The first paired starting-build audit ran 288 matches: six pairings × 24 seeds × two side assignments. No draws occurred. The first snapshot produced these win-equivalent rates: Kinetic 42.4%, Range 54.9%, Magnetic 46.5%, Rescue 56.2%. Pair results ranged from Kinetic vs Range 18–30 to Kinetic vs Rescue 19–29. This is a useful signal, not statistical proof: it is a small, fixed-policy sample with four handcrafted loadouts and no human players.
+
+The 50-seed autonomous 5v5 run completed with 50 matches, actual objective resolution, rescues, pushes and upgrades. The initial sample showed a noticeable team-color skew, so future balance gates should add mirrored starting-side runs and report confidence intervals before making a balance claim. The 1v1 diagnostic is a tactical stress test, not a ranked outcome benchmark; its screenshot at 40 seconds showed both vehicles still inside the arena and the AI target slightly inside the selected Rail minimum range.
+
+The follow-up AI change makes preferred engagement distance an offensive-output-weighted average (Kinetic / Explosive DPS weighted; Pull and EMP lower; Repair / Rescue excluded), rather than averaging every equipped module. Weapon target scoring now prefers targets near that weapon's own optimal range, while retaining enemy-outside and low-health priorities. This prevents support modules from dragging a damage build's desired engagement distance inward and avoids treating maximum range as the only desirable range.
+
 ## 11. Acceptance and adversarial tests
 
 Required automated tests:
