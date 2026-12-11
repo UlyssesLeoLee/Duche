@@ -1,0 +1,182 @@
+# DUCHE Distance-Driven MOBA — Combat & Weapon Systems (v1.0)
+
+## 1. Product thesis
+
+Duche is a 5v5 vehicle MOBA in which **range control is the primary strategic resource**. The player steers, aims, chooses a small number of active abilities, and arranges an ordered six-slot equipment deck. Weapons attack automatically once a valid target enters their range and firing arc. The player wins through movement, timing, team composition, target selection and build order—not by repeatedly pressing a basic-attack button.
+
+The ice-bowl mode keeps its defining objective: all five members of a team must cross the escape boundary at the same time. Knockouts are temporary interruptions, not the victory condition. Combat is valuable because it changes position, momentum, energy, rescue access and the ability to escape—not because it increments a kill score.
+
+## 2. Competitor study and design decisions
+
+| Reference | Observed design lesson | Duche adaptation |
+|---|---|---|
+| Dota 2 | Attack point / backswing, attack range, projectile speed and travel time create timing windows. | Server-side projectiles; a launched attack can miss a moving target. |
+| League of Legends | Range is a geometric hitbox rule; edge range differs from centre range. | Use one centre-to-centre planar distance contract for weapon acquisition and projectile collision radii for impact. Display effective metres consistently. |
+| Heroes of the Storm | Siege attacks target a location, travel slowly, telegraph an impact area and can be dodged. | Mortar and Flak create visible impact zones; the victim can leave the zone before detonation. |
+| Battlerite | Directional aiming, WASD movement, readable skill-shots and projectile dodging reward execution. | Independent aim direction, bounded projectile turning and clear wind-up. |
+| Crossout | Effective range is not one number: optimal range, maximum range, speed, projectile life and damage falloff all matter. | Every weapon has minimum, optimal and maximum range plus speed, cooldown, falloff, turn rate and area radius. |
+| Brawl Stars | Objectives and map control can define a match independently of eliminations. | Rim access, rescue lanes, resource crystals and temporary denial zones matter more than kill count. |
+| Warcraft III Battleships | Auto-attacking equipment builds make slot order and weapon combinations strategically meaningful. | Six-slot autonomous arsenal; slot adjacency changes weapon range, cooldown, damage and follow-up control. |
+
+References:
+- Dota attack and projectile mechanics: https://liquipedia.net/dota2/Mechanics and https://liquipedia.net/dota2/Attack_point
+- League range geometry: https://wiki.leagueoflegends.com/en-us/Attack_range
+- Heroes of the Storm siege attacks: https://heroesofthestorm.wiki.gg/wiki/Siege_Attack
+- Battlerite gameplay: https://store.steampowered.com/app/504370/Battlerite/
+- Crossout effective range and weapon balancing: https://store.steampowered.com/news/posts/?appgroupname=Crossout&appids=386180&feed=steam_community_announcements and https://mobile.crossout.net/en/news/view/Update-1-37-0
+- Brawl Stars game modes: https://support.supercell.com/brawl-stars/en/articles/game-modes-14.html
+- Warcraft III Battleship reference: https://warcraft.wiki.gg/wiki/Battleship_(Warcraft_III)
+
+These are inspiration sources, not claims that Duche reproduces those games' code or exact tuning.
+
+## 3. Arena scale and distance contract
+
+The playable bowl radius is approximately 34 m, the escape threshold is just outside the bowl, and the whole playable diameter is approximately 68 m. Weapon distances use the planar centre-to-centre distance between vehicle origins. The vehicle collision radius is handled separately at impact. Weapon range is not measured from a muzzle point or by silently adding target radius.
+
+| Band | Distance | Tactical purpose |
+|---|---:|---|
+| Contact | 0–5 m | Ram, body-block, emergency displacement |
+| Close | 5–10 m | Scatter burst, close control, short-range punish |
+| Mid | 10–20 m | Cannon, repeater, EMP and team support |
+| Mid-long | 18–30 m | Rockets, drones, harpoons and approach denial |
+| Long | 25–40 m | Rail, mortar, long-range suppression |
+| Extreme | 35–46 m | Predictive area denial; low reliability and long commitment |
+
+A weapon must not dominate every band. Minimum range is a real weakness for artillery; maximum range is a hard limit; optimal range is where the weapon has its intended efficiency.
+
+## 4. Weapon catalogue
+
+Values are initial tuning targets, in metres and 60 Hz simulation ticks. They are not claimed to be final competitive balance.
+
+| Weapon | Min–max | Optimal | Cooldown | Damage / effect | Flight and counterplay |
+|---|---:|---:|---:|---|---|
+| Auto Cannon | 5–24 | 15 | 2.50 s | 3.0 kinetic | 34 m/s ballistic shell; reliable mid-range baseline |
+| Scattergun | 0.8–9 | 5 | 1.60 s | 4.4 total across 5 pellets | Wide fan; each pellet can miss; loses value at range |
+| Repeater | 4–26 | 14 | 0.60 s | 1.05 per shot | 48 m/s fast projectile; sustained pressure, low per-shot burst |
+| Flak Burst | 8–25 | 17 | 3.50 s | 4.5 in 3.2 m blast | Slow shell; splash punishes predictable lanes, not a guaranteed direct hit |
+| Seeker Rocket | 12–34 | 22 | 4.00 s | 6.0 in 2.8 m blast | 12 m/s guided projectile; limited turning, smoke breaks lock, lateral drift evades |
+| Rail Lance | 14–38 | 29 | 4.50 s | 7.5 precision damage | 0.40 s visible wind-up, 76 m/s shot, one pierce; fixed firing lane can be dodged |
+| Mortar | 18–44 | 30 | 5.00 s | 8.0 in 4.4 m blast | Slow travel to a predicted ground point; impact ring telegraphs the landing zone |
+| Magnet | 7–22 | 14 | 3.50 s | Pull impulse | Pulls enemy inward; follow-up kinetic slot receives a marked-target combo |
+| Harpoon | 6–22 | 15 | 4.00 s | 1.5 + pull impulse | Pulls target toward the firing vehicle; high-value near the rim, risky if the shooter is badly positioned |
+| Mine Layer | 0–14 | 8 | 4.00 s | 6.0 in 3.8 m blast | Stationary mine arms after 0.75 s, expires after 10 s; visible and avoidable |
+| EMP Pulse | 5–20 | 13 | 4.00 s | 1.0 + disruption | 3.5 m blast drains up to 18 energy, reduces drift charge and weakens drive for 1.5 s; no hard stun |
+| Hunter Drone | 10–30 | 21 | 5.00 s | 4.0 in 1.4 m blast | Slow guided hunter with bounded turning and finite life; can be outrun or broken by smoke |
+| Rescue Beam | 0–18 | 10 | 5.00 s | Ally pull / rescue attribution | Instant readable support beam; only eligible distressed allies |
+| Repair Beam | 0–18 | 10 | 3.00 s | Up to 9 HP and 3 energy | Instant ally-only support; cannot damage enemies |
+
+### Design constraints
+
+- Every damaging weapon has a minimum range, maximum range and cooldown.
+- Every non-instant damaging shot travels through the authoritative simulation. A shot is not damage merely because a target was valid at launch.
+- Rocket and drone turning is capped per tick. Smoke removes their lock; they continue on their last heading.
+- Mortar aims at a predicted location, not a permanently attached target. Its warning ring gives the defender a response window.
+- Mine is stationary, visible, proximity-triggered and time-limited.
+- EMP creates a short control/energy disadvantage, not a stun-lock.
+- Support weapons only select teammates. Damage weapons never deal friendly fire.
+- Projectile count is capped to bound server work and network state size.
+
+## 5. Weapon counterplay matrix
+
+| Threat | Strong against | Weak against | Defensive response |
+|---|---|---|---|
+| Scattergun | Slow, close, grouped vehicles | Fast vehicles and long range | Maintain spacing; drift across its firing arc |
+| Repeater | Predictable sustained movement | Shield timing and hard cover / long range | Break line, vary lateral speed, close aggressively |
+| Flak | Narrow corridors and predictable routes | Rapid direction changes | Leave the impact zone; force the shooter to lead incorrectly |
+| Rocket | Straight-line escape and low mobility | Smoke, sharp drift, close-range pressure | Break lock and change heading |
+| Rail | Long exposed approach lanes | Unpredictable lateral movement and cover | Watch wind-up; leave the firing line |
+| Mortar | Static objectives and clustered teams | High mobility | Read ground ring and move before impact |
+| Harpoon / Magnet | Edge-positioned targets | Shield, range break, counter-pull | Keep lateral movement; punish the shooter after commitment |
+| Mine | Chokepoints and repeated routes | Recon and alternate paths | Identify the mine and route around it |
+| EMP | Energy-dependent boost/drift builds | Low-energy-independent builds | Bait the pulse, then commit after its cooldown |
+| Drone | Distracted targets and long chase lanes | Smoke, obstacles, focus fire and speed | Break lock and change route |
+
+The current bowl is largely open. True line-of-sight blocking, destructible cover and occlusion are future map-system work; the current projectile model must not pretend those systems already exist.
+
+## 6. Team roles and range identity
+
+| Role | Intended range | Job | Draft bias |
+|---|---|---|---|
+| Ares | 5–25 m | Front-line interceptor and burst entry | Scatter, Repeater, Flak, Rocket, Rail, Mortar |
+| Phantom | 4–38 m | Drift skirmisher, flank and precision punish | Repeater, Rail, Rocket, Drone, Scatter, Harpoon |
+| Titan | 0–25 m | Heavy zone control and peel | Scatter, Flak, Mortar, Mine, Rocket, Repeater |
+| Nemesis | 6–34 m | Disruption, picks and edge denial | Rocket, Harpoon, Mine, EMP, Drone, Rail |
+| Hephaestus | 0–30 m | Repair, rescue and team sustain | Repair, Rescue, Drone, Flak, Harpoon, Mortar |
+
+These are role biases for the initial draft pool, not exclusive weapon locks. Equipment can still be acquired and combined where the six-slot rack allows it.
+
+## 7. Ordered equipment and emergent builds
+
+Six slots are a sequence, not an unordered inventory. Current adjacency rules:
+
+- Primer before a weapon: +45% weapon damage at rank 1.
+- Relay before a weapon: +30% maximum range at rank 1.
+- Relay after a weapon: -25% cooldown at rank 1.
+- Magnet before a kinetic weapon: marks the target; the matching next-slot hit gains +25% impulse and +10% damage.
+- Equal-rank duplicate cards fuse into one higher-rank card; a fused card inherits the longer remaining cooldown.
+- Rank increases improve the selected card's weapon output; equipment order remains editable with a cooldown.
+
+Example builds:
+1. **Needle Train:** Primer → Rail → Relay → Repeater. High precision opening, long-range cadence, but vulnerable during Rail wind-up.
+2. **Breach:** Relay → Rocket → Scatter → Plating. Mid-range guided pressure into close-range punish.
+3. **Rim Shepherd:** Magnet → Harpoon → Flak → Mine. Pull, displace, then deny the escape lane.
+4. **Storm Grid:** Relay → Mortar → Flak → EMP. Area control with high warning windows and poor close-range response.
+5. **Field Hospital:** Relay → Repair → Rescue → Plating. Sustained ally support, weak solo pressure.
+6. **Hunter Pack:** Primer → Drone → Repeater → Smoke support. Tracking pressure, countered by smoke and fast route changes.
+
+These are example build identities, not guaranteed optimal combinations. The balance harness must measure each build's win rate, objective contribution, weapon hit rate, time spent in range, energy efficiency and counterplay success.
+
+## 8. Combat loop and match phases
+
+1. **Scout:** claim crystals, identify enemy weapon ranges, avoid giving long-range weapons stationary targets.
+2. **Establish range:** front line controls the approach, flankers create side angles, support keeps rescue lanes open.
+3. **Commit:** use boost/drift to enter the chosen weapon band; automatic weapons fire when target, range and arc are valid.
+4. **Displace:** harpoon, magnet, explosive impulse and ramming change the opponent's position and momentum.
+5. **Convert:** exploit a disrupted or out-of-position vehicle; do not tunnel-vision on a kill.
+6. **Escape / rescue:** switch from pressure to boundary control; support can push allies out and interceptors can push enemies inward.
+
+The objective remains all five allies outside simultaneously. Combat assists are credited for actual position changes, not raw collision spam.
+
+## 9. UI / readability requirements
+
+- The aim control remains independent of steering.
+- The equipment rack stays collapsible and ordered.
+- Expanded cards show minimum / maximum range, cooldown, effect and current rank.
+- The minimap shows the player's selected weapon range band.
+- Target HUD reports distance and whether the target is too close, in range or out of range.
+- Rail wind-up, mortar landing zones, mine arming state and guided-lock state need distinct visual cues.
+- Damage, pull, repair and EMP use separate team-safe color languages.
+- Never use a range circle as proof of line-of-sight; it is only a distance indicator.
+
+## 10. Technical contract
+
+- core/src/ice_deck.rs owns weapon specifications, deterministic projectiles, hit resolution, support targeting and ordered synergies.
+- core/src/ice.rs owns the 60 Hz authoritative world, vehicle state, status timers and role-based draft pools.
+- server/ serializes the same World and validates player / AI commands; clients never decide hit results.
+- client/src/ice_client.rs renders projectile, impact and warning state but never writes combat outcomes.
+- New world fields use serde defaults to preserve old replay compatibility.
+- Projectile count is capped at 128. All movement, turn rates and cooldowns are fixed-tick and deterministic.
+- External AI receives weapon ranges, active projectiles, warning zones, team roles and objective state; AI output is a steering / aim / deck-choice suggestion, not authority over damage.
+
+## 11. Acceptance and adversarial tests
+
+Required automated tests:
+- Range lower / upper boundaries, hitbox collision radius and no friendly fire.
+- Projectile travel time; a target can leave the original firing lane.
+- Rocket / drone turn-rate cap and smoke lock break.
+- Rail wind-up and pierce count.
+- Mortar fixed impact point, visible warning duration and successful dodge.
+- Mine arming delay, trigger radius and expiry.
+- EMP energy / drift / drive disruption without hard stun.
+- Repair / Rescue target only eligible allies.
+- Primer / Relay / Magnet slot-order interactions.
+- Projectile cap and finite state under maximum fire.
+- Deterministic match replay with fixed seed.
+- 5v5 policy tournament, role swaps and mirrored team-side runs.
+- Human playtest: perceived fairness, readability, counterplay, build variety and comeback opportunities.
+
+A build passing is not proof of balance or fun. A weapon should not be promoted to ranked until telemetry shows it has a meaningful use case, at least one clear counter, and no dominant build-order exploit.
+
+## 12. Known implementation boundaries
+
+Initial code implementation includes weapon profiles, server-side projectile travel, impact / splash / pull / EMP / repair effects, role-specific draft choices, and projectile state in the authoritative world. Rendering, AI strategic use of the new range data, full terrain occlusion, weapon-specific bespoke art, and large-scale balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
