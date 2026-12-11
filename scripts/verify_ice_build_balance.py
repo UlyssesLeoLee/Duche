@@ -16,4 +16,10 @@ for name in totals:
  rate=totals[name]/samples[name]
  print(f"ICE_BUILD_OVERALL {name} win_equivalent={rate:.1%} samples={samples[name]}")
  assert 0.35<=rate<=0.65, f"overall build dominance detected for {name}: {rate:.1%}"
-print("ICE_BUILD_BALANCE_OK",len(rows))
+usage=re.findall(r"ICE_BUILD_USAGE (kinetic|range|magnetic|rescue|harpoon|emp) shots=([0-9]+) links=([0-9]+) support=([0-9]+) pushes=([0-9]+) knock_ins=([0-9]+) assists=([0-9]+) perfect_drifts=([0-9]+)",s)
+assert len(usage)==6, f"expected six build fun-telemetry rows, got {len(usage)}"
+for row in usage:
+ name,*values=row
+ shots,links,support,pushes,knocks,assists,drifts=map(int,values)
+ print(f"ICE_BUILD_FUN {name} shots={shots} links={links} support={support} pushes={pushes} knock_ins={knocks} assists={assists} perfect_drifts={drifts}")
+print("ICE_BUILD_BALANCE_OK",len(rows),"FUN_TELEMETRY",len(usage))
