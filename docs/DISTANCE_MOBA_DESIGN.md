@@ -133,6 +133,13 @@ Example builds:
 5. **Field Hospital:** Relay → Repair → Rescue → Plating. Sustained ally support, weak solo pressure.
 6. **Hunter Pack:** Primer → Drone → Repeater → Smoke support. Tracking pressure, countered by smoke and fast route changes.
 
+Emergent-combo guardrails:
+- A setup card can prime only the immediately following offensive slot; a successful follow-up consumes the mark, and the mark has a finite expiry.
+- Follow-up bonuses are bounded (+10% damage / +25% impulse); they do not recursively re-trigger themselves.
+- Setup actions retain counterplay: weapon range and firing arc, cooldown windows, smoke against guided locks, shields, movement and displacement.
+- Repair and Rescue remain ally-only; support synergies improve extraction or sustain but cannot become offensive damage routes.
+- AI build editing must preserve the ordered chain only when it supports the current team role and objective; the optimizer is tested against separated and reversed arrangements.
+
 These are example build identities, not guaranteed optimal combinations. The balance harness must measure each build's win rate, objective contribution, weapon hit rate, time spent in range, energy efficiency and counterplay success.
 
 ## 8. Combat loop and match phases
