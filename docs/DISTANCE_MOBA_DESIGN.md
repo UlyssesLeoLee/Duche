@@ -57,7 +57,7 @@ Values are initial tuning targets, in metres and 60 Hz simulation ticks. They ar
 | Seeker Rocket | 12–34 | 22 | 4.00 s | 6.0 in 2.8 m blast | 12 m/s guided projectile; limited turning, smoke breaks lock, lateral drift evades |
 | Rail Lance | 14–38 | 29 | 4.50 s | 7.5 precision damage | 0.40 s visible wind-up, 76 m/s shot, one pierce; fixed firing lane can be dodged |
 | Mortar | 18–44 | 30 | 5.00 s | 8.0 in 4.4 m blast | Slow travel to a predicted ground point; impact ring telegraphs the landing zone |
-| Magnet | 7–22 | 14 | 3.50 s | Pull impulse | Pulls enemy inward; follow-up kinetic slot receives a marked-target combo |
+| Magnet | 7–22 | 14 | 3.50 s | Pull impulse | Pulls enemy toward the shooter; the next slot's kinetic/explosive weapon prioritizes the marked target and gains a combo bonus |
 | Harpoon | 6–22 | 15 | 4.00 s | 1.5 + pull impulse | Pulls target toward the firing vehicle; high-value near the rim, risky if the shooter is badly positioned |
 | Mine Layer | 0–14 | 8 | 4.00 s | 6.0 in 3.8 m blast | Stationary mine arms after 0.75 s, expires after 10 s; visible and avoidable |
 | EMP Pulse | 5–20 | 13 | 4.00 s | 1.0 + disruption | 3.5 m blast drains up to 18 energy, reduces drift charge and weakens drive for 1.5 s; no hard stun |
@@ -98,9 +98,9 @@ The current bowl is largely open. True line-of-sight blocking, destructible cove
 | Role | Intended range | Job | Draft bias |
 |---|---|---|---|
 | Ares | 5–25 m | Front-line interceptor and burst entry | Scatter, Repeater, Flak, Rocket, Rail, Mortar |
-| Phantom | 4–38 m | Drift skirmisher, flank and precision punish | Repeater, Rail, Rocket, Drone, Scatter, Harpoon |
+| Phantom | 4–38 m | Drift skirmisher, flank and precision punish | Repeater, Rail, Rocket, Drone, Scatter, Harpoon, Magnet |
 | Titan | 0–25 m | Heavy zone control and peel | Scatter, Flak, Mortar, Mine, Rocket, Repeater |
-| Nemesis | 6–34 m | Disruption, picks and edge denial | Rocket, Harpoon, Mine, EMP, Drone, Rail |
+| Nemesis | 6–34 m | Disruption, picks and edge denial | Rocket, Magnet, Harpoon, Mine, EMP, Drone, Rail |
 | Hephaestus | 0–30 m | Repair, rescue and team sustain | Repair, Rescue, Drone, Flak, Harpoon, Mortar |
 
 These are role biases for the initial draft pool, not exclusive weapon locks. Equipment can still be acquired and combined where the six-slot rack allows it.
@@ -179,4 +179,4 @@ A build passing is not proof of balance or fun. A weapon should not be promoted 
 
 ## 12. Known implementation boundaries
 
-Initial code implementation includes weapon profiles, server-side projectile travel, impact / splash / pull / EMP / repair effects, role-specific draft choices, and projectile state in the authoritative world. Rendering, AI strategic use of the new range data, full terrain occlusion, weapon-specific bespoke art, and large-scale balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
+Implemented code includes weapon profiles, server-side projectile travel, impact / splash / shooter-directed pull / EMP / repair effects, role-specific draft choices (including Magnet for Phantom/Nemesis), marked-target combo priority, and projectile state in the authoritative world. The client now renders distinct silhouettes for rail shots, rockets, harpoons/magnets, mines/EMP rings, and ballistic shells, alongside Mortar/Mine telegraphs. Full terrain occlusion, bespoke vehicle-mounted weapon models, ranked telemetry and large-scale human balance tuning remain separate acceptance tasks. This document distinguishes implemented mechanics from target design so future iterations do not mistake a specification for a completed feature.
