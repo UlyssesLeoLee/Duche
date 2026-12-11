@@ -79,7 +79,7 @@ fn authority_provider_faults_recovery_and_mcp_seat_ownership(){
  let obs=api.state("duche.observe_match",room);assert_eq!(obs["cars"].as_array().unwrap().len(),10);
  assert!(!obs["controllable_slots"].as_array().unwrap().contains(&json!(slot)));
  let public=obs.to_string();for secret in [&human.token,&resume]{assert!(!public.contains(secret.as_str()));}
- assert!(obs["cars"][0]["tactical_identity"].is_string());
+ assert!(obs["cars"][0]["tactical_identity"].is_string());assert!(obs["cars"][0]["preferred_range"].as_f64().is_some());assert!(obs["cars"][0]["equipment"][1]["max_range"].as_f64().is_some());assert!(obs["projectiles"].is_array());
  assert!(api.stats()["requests"].as_array().unwrap().iter().all(|x|x.as_u64().unwrap()>0));
  let bad=api.call("duche.submit_directives",json!({"room_id":room,"agents":[{"slot":second_slot,"plan":"adaptive","aggression":0.5},{"slot":slot,"plan":"adaptive","aggression":0.5}]}));
  assert_eq!(bad["isError"],true);assert_eq!(api.state("duche.get_agent_status",room)["manual_directives"],json!([]));
