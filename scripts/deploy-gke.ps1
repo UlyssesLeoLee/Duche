@@ -43,7 +43,7 @@ gcloud compute firewall-rules describe $firewall *> $null
 if ($LASTEXITCODE -ne 0) {
   gcloud compute firewall-rules create $firewall --network default --allow tcp:7000-8000,udp:7000-8000 --target-tags duche-game-server --source-ranges $PlayerCidrs
 } else {
-  gcloud compute firewall-rules update $firewall --allow tcp:7000-8000 --target-tags duche-game-server --source-ranges $PlayerCidrs
+  gcloud compute firewall-rules update $firewall --allow tcp:7000-8000,udp:7000-8000 --target-tags duche-game-server --source-ranges $PlayerCidrs
 }
 if ($LASTEXITCODE -ne 0) { throw "Game-server firewall configuration failed" }
 
