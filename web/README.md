@@ -2,20 +2,43 @@
 
 This Next.js application is the stateless control plane. It does not run the real-time match simulation.
 
-Responsibilities: development-only session issuer; short-lived JWT session verification; PostgreSQL-backed 5v5 queue with rating window and team assignment; Agones Allocator REST over mTLS; signed game-server join tickets; HMAC result webhook; Elo leaderboard; health endpoint.
+Responsibilities: session verification, PostgreSQL-backed 5v5 queue, Elo-aware team assignment, Agones Allocator REST over mTLS, signed join tickets, match-start/result webhooks, leaderboard and health endpoints. Production authentication must be connected to the RustGameServer player identity/OIDC flow; the development session issuer is disabled in production.
 
 ## Local
 
-From the repository root run .\\scripts\\dev.ps1 and open localhost on port 3000. Create a local test session, then request a match. Local mode returns the host TCP endpoint of the Rust game server and does not require GKE, Vercel credentials or allocator certificates.
+Prerequisites: Docker Desktop with Compose, Node.js 22+ (Node 26 also works for the helper scripts), Rust stable and PowerShell 7.
 
-Run the native client in another PowerShell window: cargo run -p nemesis-client -- --ice --online=127.0.0.1:7411
+From the repository root run:
 
-The local Docker Compose game-server service also starts the Agones local SDK sidecar. The same server binary therefore exercises Agones Ready and health heartbeats locally.
+```powershell
+.\scripts\dev.ps1
+.\scripts\test-cloud-stack.ps1
+```
+
+The local stack starts PostgreSQL, this Next.js app, the Rust authority and an Agones local SDK sidecar. The test script creates ten development identities, exercises the actual PostgreSQL 5v5 queue and local Agones adapter, obtains short-lived signed join tickets, and verifies one ticket against the Rust TCP server. It writes an unused player's ticket and exact Bevy launch command to .local-secrets/local-match.json. Run that command in another PowerShell window to enter the match.
+
+Local mode uses a development-only fake Agones allocator, but it does not bypass matchmaking or ticket validation. It does not require GKE, Vercel credentials or allocator certificates.
 
 ## Vercel deployment
 
-Set the Vercel project Root Directory to web, Framework Preset to Next.js, Node.js version to 22. Deployment is pinned to Tokyo hnd1. Provision PostgreSQL (for example a Neon pooled connection string) and apply sql/001_init.sql with npm run db:migrate. Set DATABASE_URL, DUCHE_AUTH_SECRET, DUCHE_JOIN_TICKET_SECRET, DUCHE_RESULT_WEBHOOK_SECRET, AGONES_ALLOCATOR_URL, AGONES_NAMESPACE, AGONES_ALLOCATOR_CLIENT_CERT, AGONES_ALLOCATOR_CLIENT_KEY, AGONES_ALLOCATOR_CA and DUCHE_RESULT_WEBHOOK_URL.
+Set the Vercel project Root Directory to web, Framework Preset to Next.js, Node.js version to 22 and region to Tokyo hnd1. Provision PostgreSQL (for example a Neon pooled connection string) and apply sql/001_init.sql with npm run db:migrate.
 
-The development session endpoint is disabled in production. Connect session verification to a trusted identity provider before public launch; never enable DUCHE_DEV_AUTH_ENABLED in production.
+Vercel environment variables:
+- DATABASE_URL
+- DUCHE_AUTH_SECRET
+- DUCHE_JOIN_TICKET_SECRET
+- DUCHE_RESULT_WEBHOOK_SECRET
+- DUCHE_DEFAULT_REGION=asia-northeast1
+- AGONES_ALLOCATOR_URL
+- AGONES_NAMESPACE=duche-prod
+- AGONES_ALLOCATOR_CLIENT_CERT
+- AGONES_ALLOCATOR_CLIENT_KEY
+- AGONES_ALLOCATOR_CA
 
-Agones allocation is namespace-scoped. Keep the Duche Fleet in a dedicated namespace. Never expose allocator mTLS keys, database credentials or signing secrets through NEXT_PUBLIC variables.
+GKE game-server environment variables:
+- DUCHE_JOIN_TICKET_SECRET
+- DUCHE_RESULT_WEBHOOK_SECRET
+- DUCHE_RESULT_WEBHOOK_URL (https://your-vercel-domain/api/matches/result)
+- DUCHE_MATCH_STARTED_WEBHOOK_URL (https://your-vercel-domain/api/matches/started)
+
+The development session endpoint is disabled in production. Connect session verification to a trusted identity provider before public launch; never enable DUCHE_DEV_AUTH_ENABLED in production. Never expose allocator mTLS keys, database credentials or signing secrets through NEXT_PUBLIC variables.

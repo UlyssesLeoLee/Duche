@@ -88,3 +88,17 @@ jobs:
           docker compose -f docker-compose.local.yml logs game-server 2>&1 | grep -q AGONES_READY
           node scripts/test-cloud-stack.mjs
           docker compose -f docker-compose.local.yml logs game-server agones-sdk
+
+  windows-client:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Test deterministic gameplay core
+        run: cargo test -p nemesis-core
+      - name: Build native Bevy Windows client
+        run: cargo build --release -p nemesis-client --target x86_64-pc-windows-msvc
