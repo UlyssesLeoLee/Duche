@@ -14,7 +14,7 @@ on:
       - 'docker-compose.local.yml'
       - '.github/workflows/cloud-stack.yml'
   pull_request:
-    branches: [cloud-gke-agones-vercel]
+    branches: [cloud-gke-agones-vercel, dev]
   workflow_dispatch:
 permissions:
   contents: read
