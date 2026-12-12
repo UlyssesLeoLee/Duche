@@ -1,7 +1,39 @@
-version: 1
+version: 2
 weapons:
-  pulse_cannon: {range: [18, 42], auto_fire_interval_seconds: 1.25, pattern: radial_pulse, role: area_denial, counterplay: pass_through_gaps_or_disengage}
-  scatter_battery: {range: [8, 24], auto_fire_interval_seconds: 1.7, pattern: fan_scatter, role: close_range_burst, counterplay: break_facing_or_cross_fan_edges}
-  spiral_suppressor: {range: [16, 38], auto_fire_interval_seconds: 2.2, pattern: spiral_suppress, role: movement_control, counterplay: read_rotation_and_move_tangentially}
-  seeker_swarm: {range: [22, 55], auto_fire_interval_seconds: 2.8, pattern: seeker_swarm, role: pursuit_pressure, counterplay: sharp_turns_obstacles_and_oversteer}
-  rail_laser: {range: [30, 70], auto_fire_interval_seconds: 4.2, pattern: rail_laser, role: long_range_lane_control, counterplay: leave_telegraphed_lane_or_use_cover}
+  pulse_ring:
+    card: Pulse
+    range: [12, 36]
+    auto_fire_interval_ticks: 240
+    pattern: pulse_ring
+    role: area_denial
+    counterplay: pass_through_gaps_or_disengage
+  spiral_suppressor:
+    card: Spiral
+    range: [14, 38]
+    auto_fire_interval_ticks: 270
+    pattern: spiral_suppressor
+    role: movement_control
+    counterplay: read_rotation_and_move_tangentially
+  seeker_swarm:
+    card: SeekerSwarm
+    range: [20, 50]
+    auto_fire_interval_ticks: 300
+    pattern: seeker_swarm
+    role: pursuit_pressure
+    counterplay: sharp_turns_obstacles_and_oversteer
+  scatter_battery:
+    card: Scatter
+    role: close_range_burst
+    counterplay: break_facing_or_cross_fan_edges
+  flak_battery:
+    card: Flak
+    role: anti_cluster
+    counterplay: leave_close_range_cone
+  rail_laser:
+    card: Rail
+    role: long_range_lane_control
+    counterplay: leave_telegraphed_lane_or_use_cover
+  mortar_strike:
+    card: Mortar
+    role: delayed_area_burst
+    counterplay: leave_marked_impact_area

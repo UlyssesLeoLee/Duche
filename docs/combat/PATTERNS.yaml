@@ -1,10 +1,8 @@
-version: 1
-coordinate_system: world_xy
+version: 2
+coordinate_system: world_xz
 simulation:
-  authority: server
-  fixed_tick_hz: 30
-  max_projectile_dt_seconds: 0.1
-  collision: circle_vs_circle
+  authority: rust_game_server
+  tick_hz: 60
   client_interpolation: visual_only
 fairness:
   require_telegraph_for_high_damage: true
@@ -12,12 +10,54 @@ fairness:
   ai_uses_same_rules_as_player: true
   near_miss:
     damage: 0
-    internal_cooldown_ms: 900
+    per_projectile_target_award: 1
     per_wave_reward_cap: 3
     diminishing_returns: true
 patterns:
-  radial_pulse: {kind: radial, count: 12, speed: 13.0, damage: 9, radius: 0.22, lifetime_seconds: 3.0, telegraph_seconds: 0.65}
-  fan_scatter: {kind: fan, count: 7, spread_degrees: 64, speed: 17.0, damage: 11, radius: 0.24, lifetime_seconds: 2.5, telegraph_seconds: 0.45}
-  spiral_suppress: {kind: spiral, count: 2, angular_velocity_degrees_per_second: 103, speed: 12.0, damage: 7, radius: 0.20, lifetime_seconds: 4.0, telegraph_seconds: 0.7}
-  seeker_swarm: {kind: homing, count: 3, speed: 11.0, turn_rate_degrees_per_second: 52, damage: 14, radius: 0.28, lifetime_seconds: 4.0, telegraph_seconds: 0.8}
-  rail_laser: {kind: beam, width: 1.0, damage_per_second: 38, active_seconds: 0.55, telegraph_seconds: 1.0, recovery_seconds: 1.15}
+  pulse_ring:
+    card: Pulse
+    kind: radial
+    count: 12
+    speed: 28.0
+    total_damage: 18.0
+    max_range: 36.0
+    windup_ticks: 24
+    cooldown_ticks: 240
+    safe_gap_degrees: 30
+  spiral_suppressor:
+    card: Spiral
+    kind: spiral
+    count: 2
+    speed: 18.0
+    total_damage: 18.0
+    max_range: 38.0
+    angular_velocity_radians_per_tick: 0.045
+    windup_ticks: 20
+    cooldown_ticks: 270
+  seeker_swarm:
+    card: SeekerSwarm
+    kind: homing_fan
+    count: 3
+    speed: 14.0
+    total_damage: 24.0
+    max_range: 50.0
+    turn_rate_radians_per_tick: 0.035
+    splash_radius: 2.2
+    windup_ticks: 30
+    cooldown_ticks: 300
+  fan_scatter:
+    card: Scatter
+    kind: fan
+    counterplay: break_facing_or_cross_fan_edges
+  flak_burst:
+    card: Flak
+    kind: fan
+    counterplay: leave_close_range_cone
+  rail_laser:
+    card: Rail
+    kind: linear_telegraph
+    counterplay: leave_telegraphed_lane_or_use_cover
+  mortar_strike:
+    card: Mortar
+    kind: ground_impact_telegraph
+    counterplay: leave_marked_impact_area
