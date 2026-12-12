@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 type MatchResult = { match_id: string; account_hashes: string[]; result: "blue" | "red" | "draw" };
 export async function POST(request: Request) {
   const secret = process.env.DUCHE_RESULT_WEBHOOK_SECRET ?? "";

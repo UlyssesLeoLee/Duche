@@ -17,3 +17,10 @@ The complete competitor study, combat loop, weapon catalogue, counterplay matrix
 Ordered equipment supports emergent chains: Primer amplification, Relay range/cadence, Magnet/Harpoon/EMP setup into a marked follow-up weapon, Repair→Rescue extraction and Rescue→Repair sustain. Local and external AI observations expose active synergy and combo-mark state; the rack HUD reports active links, highlights both ends of each live chain, and explains setup cards; expired combo marks are cleared deterministically.
 
 **Balance note:** these are first-pass tuning values, not a final ranked balance claim. Full map occlusion, destructible cover, dedicated weapon meshes/VFX, ranked telemetry and human playtests remain open acceptance work.
+
+
+## Cloud deployment (GKE + Agones + Vercel)
+
+The cloud stack is maintained on the `cloud-gke-agones-vercel` development branch. The Rust authority runs one match per Agones GameServer on GKE; Vercel hosts the stateless control plane, matchmaking, signed join tickets and leaderboard APIs. Start the complete local stack with `scripts/dev.ps1`; details are in [docs/architecture/DUCHE_CLOUD_ARCHITECTURE.md](docs/architecture/DUCHE_CLOUD_ARCHITECTURE.md), [docs/architecture/LOCAL_DEVELOPMENT.md](docs/architecture/LOCAL_DEVELOPMENT.md), [infra/gke/README.md](infra/gke/README.md) and [web/README.md](web/README.md).
+
+The RustGameServer source is imported into `backend/rust-game-server` as a nested Cargo workspace to preserve its existing service graph. It is versioned inside this repository and can be refreshed with `scripts/sync-rgs-backend.ps1`.

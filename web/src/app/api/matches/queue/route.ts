@@ -5,6 +5,7 @@ import { createJoinTicket } from "@/lib/tickets";
 import { allocateAgonesGameServer } from "@/lib/agones";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 type QueuePlayer = { player_id: string; account_hash: string; rating: number };
 function localEndpoint() {
   const value = process.env.DUCHE_LOCAL_GAME_SERVER_ENDPOINT;
