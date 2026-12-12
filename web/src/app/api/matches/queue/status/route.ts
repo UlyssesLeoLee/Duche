@@ -2,11 +2,14 @@ import { db } from "@/lib/db";
 import { readSession } from "@/lib/auth";
 import { createJoinTicket } from "@/lib/tickets";
 import { expireStaleMatches } from "@/lib/matchmaking";
+import { consumeRateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const session = await readSession(request);
   if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const rate = await consumeRateLimit("status:" + session.playerId, 30, 60);
+  if (!rate.allowed) return Response.json({ error: "rate limit exceeded", retry_after_seconds: rate.retryAfterSeconds }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } });
   await expireStaleMatches();
   const local = process.env.DUCHE_LOCAL_GAME_SERVER_ENDPOINT;
   if (local) {

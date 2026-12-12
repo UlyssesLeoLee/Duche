@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   const local = localEndpoint();
   if (local) return Response.json({
     status: "ready", local: true, mode, ranked: false, address: local.address, port: local.port, udp_port: local.udpPort, join_ticket: null,
-    command: ["cargo", "run", "-p", "nemesis-client", "--", "--ice", "--online=" + local.address + ":" + local.port].join(" ")
+    command: ["cargo", "run", "-p", "nemesis-client", "--", "--ice", "--online=" + local.address + ":" + local.port, "--udp=" + local.address + ":" + local.udpPort].join(" ")
   });
 
   const accountHash = createHash("sha256").update(session.accountToken).digest("hex");
