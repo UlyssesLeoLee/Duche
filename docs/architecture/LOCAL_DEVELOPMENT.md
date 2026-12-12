@@ -48,7 +48,7 @@ This creates a separate 10-human match, keeps ten authenticated TCP sessions act
 - Client snapshot RTT p50/p95/p99/max
 - Number of measured snapshots
 
-The report is written to e2e-report/ten-player-soak.json. This is the current TCP integration baseline; it is not a claim that UDP transport has shipped.
+The report is written to e2e-report/ten-player-soak.json. This is a hybrid UDP-input/TCP-snapshot integration test. It does not yet implement UDP snapshots, delta compression or encrypted transport.
 
 ## Run the Windows client directly
 

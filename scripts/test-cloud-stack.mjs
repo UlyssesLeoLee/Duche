@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 const base = (process.env.DUCHE_WEB_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 const gameHost = process.env.DUCHE_GAME_HOST ?? "127.0.0.1";
 const gamePort = Number(process.env.DUCHE_GAME_PORT ?? "7411");
+const gameUdpPort = Number(process.env.DUCHE_GAME_UDP_PORT ?? "7412");
 
 async function api(path, init) {
   const response = await fetch(base + path, init);
@@ -80,11 +81,12 @@ function join(ticket) {
 await waitForServer();
 const joined = await join(tickets[0]);
 await mkdir(".local-secrets", { recursive: true });
-const launch = "cargo run -p nemesis-client -- --ice --online=" + gameHost + ":" + gamePort + " --join-ticket=" + tickets[1];
+const launch = "cargo run -p nemesis-client -- --ice --online=" + gameHost + ":" + gamePort + " --udp=" + gameHost + ":" + gameUdpPort + " --join-ticket=" + tickets[1];
 await writeFile(".local-secrets/local-match.json", JSON.stringify({
   match_id: allocation.match_id,
   address: allocation.address,
   port: allocation.port,
+  udp_port: allocation.udp_port ?? gameUdpPort,
   players: players.map((player, index) => ({ player_id: player.player.id, access_token: player.access_token, join_ticket: tickets[index] })),
   smoke_test_joined_slot: joined.slot,
   next_client_command: launch

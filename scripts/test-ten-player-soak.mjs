@@ -1,10 +1,12 @@
 import net from "node:net";
+import dgram from "node:dgram";
 import { mkdir, writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 
 const base = (process.env.DUCHE_WEB_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 const host = process.env.DUCHE_GAME_HOST ?? "127.0.0.1";
 const port = Number(process.env.DUCHE_GAME_PORT ?? "7411");
+const udpPortDefault = Number(process.env.DUCHE_GAME_UDP_PORT ?? "7412");
 const durationMs = Math.max(3000, Number(process.env.DUCHE_SOAK_SECONDS ?? "8") * 1000);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -53,7 +55,7 @@ function channel(socket) {
   };
 }
 
-async function connectPlayer(ticket) {
+async function connectPlayer(ticket, udpPort) {
   const socket = net.createConnection({ host, port });
   socket.setNoDelay(true);
   socket.setTimeout(5000, () => socket.destroy(new Error("game-server response timed out")));
@@ -70,7 +72,15 @@ async function connectPlayer(ticket) {
     socket.destroy();
     throw new Error("server rejected one of ten signed join tickets: " + JSON.stringify(reply));
   }
-  return { socket, next, slot: reply.Joined.slot, seq: 0, firstTick: null, lastTick: null, samples: [] };
+  const udp = dgram.createSocket("udp4");
+  await new Promise((resolve, reject) => {
+    const onConnect = () => { udp.off("error", onError); resolve(); };
+    const onError = (error) => { udp.off("connect", onConnect); reject(error); };
+    udp.once("connect", onConnect);
+    udp.once("error", onError);
+    udp.connect(udpPort, host);
+  });
+  return { socket, next, udp, token: reply.Joined.token, room: reply.Joined.room, slot: reply.Joined.slot, seq: 0, udpSeq: 0, firstTick: null, lastTick: null, samples: [] };
 }
 
 const input = {
@@ -82,12 +92,22 @@ const input = {
 
 async function sample(client, requireStarted = true) {
   client.seq += 1;
+  client.udpSeq += 1;
   const started = performance.now();
-  client.socket.write(JSON.stringify({ Input: { seq: client.seq, input } }) + "\n");
-  const reply = await client.next();
+  const packet = Buffer.from(JSON.stringify({ version: 4, room: client.room, slot: client.slot, token: client.token, seq: client.udpSeq, input }));
+  await new Promise((resolve, reject) => client.udp.send(packet, (error) => error ? reject(error) : resolve()));
+  await delay(12);
+  let reply = null;
+  let snapshot = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    client.socket.write(JSON.stringify("Snapshot") + "\n");
+    reply = await client.next();
+    snapshot = reply.Snapshot;
+    if (snapshot && snapshot.ack >= client.udpSeq) break;
+    await delay(5);
+  }
   const elapsed = performance.now() - started;
-  const snapshot = reply.Snapshot;
-  if (!snapshot || snapshot.ack !== client.seq || snapshot.world?.cars?.length !== 10) {
+  if (!snapshot || snapshot.ack < client.udpSeq || snapshot.world?.cars?.length !== 10) {
     throw new Error("invalid authoritative snapshot: " + JSON.stringify(reply).slice(0, 500));
   }
   if (snapshot.humans !== 10 || (requireStarted && !snapshot.started)) {
@@ -125,13 +145,13 @@ try {
       headers: { authorization: "Bearer " + session.access_token },
       cache: "no-store"
     });
-    if (status.status !== "ready" || typeof status.join_ticket !== "string") {
+    if (status.status !== "ready" || typeof status.join_ticket !== "string" || !Number.isInteger(status.udp_port ?? udpPortDefault)) {
       throw new Error("all ten players must receive a signed join ticket; got " + JSON.stringify(status));
     }
-    tickets.push(status.join_ticket);
+    tickets.push({ ticket: status.join_ticket, udpPort: status.udp_port ?? udpPortDefault });
   }
 
-  clients = await Promise.all(tickets.map(connectPlayer));
+  clients = await Promise.all(tickets.map((entry) => connectPlayer(entry.ticket, entry.udpPort)));
   const slots = clients.map((client) => client.slot);
   if (new Set(slots).size !== 10 || slots.some((slot) => slot < 0 || slot > 9)) {
     throw new Error("server did not assign ten unique authoritative seats: " + slots.join(","));
@@ -166,7 +186,7 @@ try {
       p99: Number(percentile(rtts, 0.99).toFixed(2)),
       max: Number(Math.max(...rtts).toFixed(2))
     },
-    transport: "TCP JSON baseline; this test does not claim UDP transport",
+    transport: "sequenced authenticated UDP input + TCP snapshot/control",
     duration_seconds: elapsedSeconds
   };
   if (result.simulation_tick_hz_min < 30) {
@@ -176,5 +196,5 @@ try {
   await writeFile("e2e-report/ten-player-soak.json", JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
 } finally {
-  for (const client of clients) client.socket.destroy();
+  for (const client of clients) { client.socket.destroy(); client.udp?.close(); }
 }

@@ -26,7 +26,7 @@ export default function Home() {
   const command = typeof result?.command === "string" ? result.command :
     typeof result?.address === "string" && typeof result?.port === "number" ?
       "cargo run -p nemesis-client -- --ice --online=" + result.address + ":" + result.port +
-      (typeof result?.join_ticket === "string" ? " --ranked --join-ticket=" + result.join_ticket : "") : "";
+      (typeof result?.udp_port === "number" ? " --udp=" + result.address + ":" + result.udp_port : "") + (typeof result?.join_ticket === "string" ? " --ranked --join-ticket=" + result.join_ticket : "") : "";
   return <main className="shell">
     <header className="topbar"><div className="brand"><span className="brand-mark">D</span><div><strong>DUCHE</strong><small>CONTROL PLANE</small></div></div><div className={"status " + health}><span /> API {health.toUpperCase()}</div></header>
     <section className="hero"><div className="eyebrow">MULTIPLAYER OPERATIONS</div><h1>One arena.<br /><em>Ten drivers.</em></h1><p>Local front-end and backend smoke test for the Rust authority, Vercel control plane, matchmaking and Agones allocation path.</p><div className="actions"><button className="primary" onClick={checkHealth}>Check services</button><button onClick={createLocalSession} disabled={busy}>Create local test session</button></div></section>

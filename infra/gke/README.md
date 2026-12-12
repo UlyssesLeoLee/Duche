@@ -6,7 +6,7 @@ Duche uses one Agones GameServer allocation per 5v5 match. The game-server binar
 
 - GKE Standard in Tokyo (asia-northeast1) initially; expand to additional regions after RTT/jitter measurements.
 - Agones 1.62.0 manages Fleet, readiness, health, allocation and autoscaling.
-- The Fleet exposes a dynamically allocated TCP port mapped to container port 7411. TCP preserves the current client protocol; UDP can be introduced later as a versioned transport migration.
+- The Fleet exposes a dynamically allocated TCP control/snapshot port mapped to container port 7411 and a separate UDP input port mapped to container port 7412. Inputs carry a session token and monotonic sequence; snapshots and join/control remain TCP. This hybrid is an integration stage, not a full UDP snapshot/delta protocol.
 - Each pod is restricted to one match (DUCHE_SINGLE_MATCH=1). The Agones SDK marks it Ready only after the Rust listener is bound, sends health heartbeats, and shuts it down after a finished match or long idle timeout.
 - Vercel runs the web/control-plane API in Tokyo (hnd1). PostgreSQL stores player identity hashes, matchmaking queue, match assignments and leaderboard state.
 
@@ -21,8 +21,8 @@ Duche uses one Agones GameServer allocation per 5v5 match. The game-server binar
 
 ## Networking and security
 
-- The Agones Allocator REST service is exposed through its LoadBalancer and requires mutual TLS. Vercel must use AGONES_ALLOCATOR_CLIENT_CERT, AGONES_ALLOCATOR_CLIENT_KEY and AGONES_ALLOCATOR_CA. Never disable mTLS.
-- Allow TCP 7000-8000 to the GKE nodes for dynamically allocated game-server ports. Restrict source ranges to supported player regions/CDN egress ranges when the client distribution model permits it; otherwise apply rate limits and DDoS protection at the network edge.
+- The Agones Allocator REST service is exposed through its LoadBalancer and requires mutual TLS. The game-server UDP input path is authenticated with the per-join session token and rejects replayed/out-of-order sequence numbers; the current public transport is not end-to-end encrypted, so do not enable ranked production until TLS/secure transport is added. Vercel must use AGONES_ALLOCATOR_CLIENT_CERT, AGONES_ALLOCATOR_CLIENT_KEY and AGONES_ALLOCATOR_CA. Never disable mTLS.
+- Allow TCP and UDP 7000-8000 to the GKE nodes for dynamically allocated game-server ports. Restrict source ranges to supported player regions/CDN egress ranges when the client distribution model permits it; otherwise apply rate limits and DDoS protection at the network edge.
 - The allocator request uses namespace duche-prod. Keep only Duche match Fleets in this namespace; separate game modes/regions into dedicated namespaces or allocator policies.
 - Join tickets are HS256, short-lived and bind player, match, seat and ranked mode. The same DUCHE_JOIN_TICKET_SECRET must be installed in Vercel and the Fleet.
 - Game-server results are HMAC-SHA256 signed with DUCHE_RESULT_WEBHOOK_SECRET. Use a different secret from the join-ticket key.
