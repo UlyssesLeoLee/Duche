@@ -23,8 +23,8 @@ export async function GET(request: Request) {
     }
     return Response.json({ status: match.status, match_id: match.id });
   }
-  const queued = await db.query("SELECT created_at FROM match_queue WHERE player_id = $1 AND status = 'queued'", [session.playerId]);
+  const queued = await db.query("SELECT created_at, mode, region, ranked FROM match_queue WHERE player_id = $1 AND status = 'queued'", [session.playerId]);
   if (queued.rows.length === 0) return Response.json({ status: "not_queued" });
-  const position = await db.query("SELECT COUNT(*)::int AS count FROM match_queue WHERE status = 'queued' AND created_at <= $1", [queued.rows[0].created_at]);
+  const position = await db.query("SELECT COUNT(*)::int AS count FROM match_queue WHERE mode = $1 AND region = $2 AND ranked = $3 AND status = 'queued' AND created_at <= $4", [queued.rows[0].mode, queued.rows[0].region, queued.rows[0].ranked, queued.rows[0].created_at]);
   return Response.json({ status: "queued", queue_position: position.rows[0].count });
 }

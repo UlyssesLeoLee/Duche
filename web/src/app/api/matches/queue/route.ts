@@ -6,7 +6,7 @@ import { allocateAgonesGameServer } from "@/lib/agones";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-type QueuePlayer = { player_id: string; account_hash: string; rating: number };
+type QueuePlayer = { player_id: string; account_hash: string; rating: number; ranked: boolean; created_at: string };
 function localEndpoint() {
   const value = process.env.DUCHE_LOCAL_GAME_SERVER_ENDPOINT;
   if (!value) return null;
@@ -60,12 +60,12 @@ export async function POST(request: Request) {
   try {
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO match_queue (player_id, mode, region, rating, status)
-       VALUES ($1, $2, $3, COALESCE((SELECT rating FROM players WHERE id = $1), 1000), 'queued')
-       ON CONFLICT (player_id) DO UPDATE SET mode = EXCLUDED.mode, region = EXCLUDED.region, status = 'queued', created_at = NOW()`,
-      [session.playerId, mode, region]);
+      `INSERT INTO match_queue (player_id, mode, region, rating, status, ranked)
+       VALUES ($1, $2, $3, COALESCE((SELECT rating FROM players WHERE id = $1), 1000), 'queued', $4)
+       ON CONFLICT (player_id) DO UPDATE SET mode = EXCLUDED.mode, region = EXCLUDED.region, status = 'queued', ranked = EXCLUDED.ranked, created_at = NOW()`,
+      [session.playerId, mode, region, ranked]);
     const anchorResult = await client.query(
-      `SELECT q.player_id, p.account_hash, p.rating
+      `SELECT q.player_id, p.account_hash, p.rating, q.ranked, q.created_at
          FROM match_queue q JOIN players p ON p.id = q.player_id
         WHERE q.mode = $1 AND q.region = $2 AND q.status = 'queued'
         ORDER BY q.created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`, [mode, region]);
@@ -74,21 +74,23 @@ export async function POST(request: Request) {
       return Response.json({ status: "queued", queue_position: 1 });
     }
     const anchor = anchorResult.rows[0] as QueuePlayer;
+    const waitedMs = Math.max(0, Date.now() - new Date(anchor.created_at).getTime());
+    const ratingTolerance = Math.min(600, 250 + Math.floor(waitedMs / 10_000) * 50);
     const others = await client.query(
-      `SELECT q.player_id, p.account_hash, p.rating
+      `SELECT q.player_id, p.account_hash, p.rating, q.ranked, q.created_at
          FROM match_queue q JOIN players p ON p.id = q.player_id
-        WHERE q.mode = $1 AND q.region = $2 AND q.status = 'queued'
-          AND q.player_id <> $3 AND p.rating BETWEEN $4 AND $5
-        ORDER BY ABS(p.rating - $6), q.created_at ASC LIMIT 9 FOR UPDATE SKIP LOCKED`,
-      [mode, region, anchor.player_id, anchor.rating - 250, anchor.rating + 250, anchor.rating]);
+        WHERE q.mode = $1 AND q.region = $2 AND q.status = 'queued' AND q.ranked = $3
+          AND q.player_id <> $4 AND p.rating BETWEEN $5 AND $6
+        ORDER BY ABS(p.rating - $7), q.created_at ASC LIMIT 9 FOR UPDATE SKIP LOCKED`,
+      [mode, region, anchor.ranked, anchor.player_id, anchor.rating - ratingTolerance, anchor.rating + ratingTolerance, anchor.rating]);
     selected = [anchor, ...(others.rows as QueuePlayer[])];
     if (selected.length < 10) {
-      const count = await client.query("SELECT COUNT(*)::int AS count FROM match_queue WHERE mode = $1 AND region = $2 AND status = 'queued'", [mode, region]);
+      const count = await client.query("SELECT COUNT(*)::int AS count FROM match_queue WHERE mode = $1 AND region = $2 AND ranked = $3 AND status = 'queued'", [mode, region, anchor.ranked]);
       await client.query("COMMIT");
       return Response.json({ status: "queued", queue_position: count.rows[0].count });
     }
     matchId = randomUUID();
-    await client.query("INSERT INTO matches (id, mode, region, status, ranked) VALUES ($1, $2, $3, 'allocating', $4)", [matchId, mode, region, ranked]);
+    await client.query("INSERT INTO matches (id, mode, region, status, ranked) VALUES ($1, $2, $3, 'allocating', $4)", [matchId, mode, region, anchor.ranked]);
     const sorted = [...selected].sort((a, b) => b.rating - a.rating);
     const slots = [0, 5, 1, 6, 2, 7, 3, 8, 4, 9];
     const ids: string[] = [];
@@ -116,6 +118,6 @@ export async function POST(request: Request) {
   await db.query("DELETE FROM match_queue WHERE player_id = ANY($1::uuid[])", [selected.map((p) => p.player_id)]);
   const slot = slotsForPlayer(session.playerId, selected);
   if (slot < 0) return Response.json({ status: "queued" });
-  const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId, slot, ranked });
+  const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId, slot, ranked: anchor.ranked });
   return Response.json({ status: "ready", match_id: matchId, address: allocation.address, port: allocation.port, join_ticket: ticket });
 }

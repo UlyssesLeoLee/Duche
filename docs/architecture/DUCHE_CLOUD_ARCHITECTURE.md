@@ -15,7 +15,7 @@ Vercel is not the real-time simulation host. The match server receives the join 
 ## Match lifecycle
 
 1. Player obtains a short-lived API session from the configured identity provider.
-2. Player joins the PostgreSQL queue. The matcher anchors on the oldest ticket and selects nine players within a rating window.
+2. Player joins the PostgreSQL queue. The matcher anchors on the oldest ticket and selects nine players with the same mode, region and ranked flag. The Elo window starts at ±250 and expands by 50 every 10 seconds to a maximum of ±600. It then sorts by rating and distributes players using alternating slots.
 3. Players are sorted by rating and distributed using alternating slots (0,5,1,6,2,7,3,8,4,9) to reduce team rating imbalance.
 4. The control plane creates a match record and asks the Agones Allocator for a GameServer in the dedicated namespace.
 5. Once allocated, each player receives a signed join ticket binding player ID, account token, match ID, seat, ranked flag, issuer, audience and expiry.

@@ -8,9 +8,11 @@ CREATE TABLE IF NOT EXISTS players (
 CREATE TABLE IF NOT EXISTS match_queue (
  player_id UUID PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE, mode TEXT NOT NULL, region TEXT NOT NULL,
  rating INTEGER NOT NULL DEFAULT 1000, status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','allocating')),
+ ranked BOOLEAN NOT NULL DEFAULT TRUE,
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_match_queue_region_mode ON match_queue(mode,region,status,created_at);
+ALTER TABLE match_queue ADD COLUMN IF NOT EXISTS ranked BOOLEAN NOT NULL DEFAULT TRUE;
+CREATE INDEX IF NOT EXISTS idx_match_queue_region_mode ON match_queue(mode,region,ranked,status,created_at);
 CREATE TABLE IF NOT EXISTS matches (
  id UUID PRIMARY KEY, mode TEXT NOT NULL, region TEXT NOT NULL,
  status TEXT NOT NULL CHECK (status IN ('allocating','ready','running','finished','failed')),
