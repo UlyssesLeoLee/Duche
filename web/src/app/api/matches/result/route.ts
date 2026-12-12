@@ -25,7 +25,8 @@ export async function POST(request: Request) {
       `SELECT p.id, p.rating, mp.slot, mp.account_hash FROM match_players mp JOIN players p ON p.id = mp.player_id WHERE mp.match_id = $1 ORDER BY mp.slot FOR UPDATE OF p`, [payload.match_id]);
     if (participants.rows.length !== 10) { await client.query("ROLLBACK"); return Response.json({ error: "match participant count mismatch" }, { status: 409 }); }
     const storedHashes = participants.rows.map((row) => row.account_hash);
-    if (storedHashes.some((hash: string, index: number) => hash !== payload.account_hashes[index])) { await client.query("ROLLBACK"); return Response.json({ error: "match participant signature mismatch" }, { status: 409 }); }
+    if (matchResult.rows[0].ranked && payload.account_hashes.some((hash) => !hash)) { await client.query("ROLLBACK"); return Response.json({ error: "ranked match is missing a human participant" }, { status: 409 }); }
+    if (storedHashes.some((hash: string, index: number) => payload.account_hashes[index] !== "" && hash !== payload.account_hashes[index])) { await client.query("ROLLBACK"); return Response.json({ error: "match participant signature mismatch" }, { status: 409 }); }
     if (matchResult.rows[0].ranked) {
       const blue = participants.rows.filter((row) => row.slot < 5); const red = participants.rows.filter((row) => row.slot >= 5);
       const avgBlue = blue.reduce((sum, row) => sum + row.rating, 0) / 5; const avgRed = red.reduce((sum, row) => sum + row.rating, 0) / 5;

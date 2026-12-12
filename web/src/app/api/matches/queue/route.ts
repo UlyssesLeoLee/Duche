@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { readSession } from "@/lib/auth";
 import { createJoinTicket } from "@/lib/tickets";
 import { allocateAgonesGameServer } from "@/lib/agones";
+import { expireStaleMatches } from "@/lib/matchmaking";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
   if (mode !== "ice_breakout_5v5") return Response.json({ error: "unsupported mode" }, { status: 400 });
   if (region !== "asia-northeast1") return Response.json({ error: "region is not enabled yet" }, { status: 400 });
 
+  await expireStaleMatches();
   const local = localEndpoint();
   if (local) return Response.json({
     status: "ready", local: true, mode, ranked: false, address: local.address, port: local.port, join_ticket: null,

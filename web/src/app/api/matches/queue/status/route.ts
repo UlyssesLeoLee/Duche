@@ -1,11 +1,13 @@
 import { db } from "@/lib/db";
 import { readSession } from "@/lib/auth";
 import { createJoinTicket } from "@/lib/tickets";
+import { expireStaleMatches } from "@/lib/matchmaking";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const session = await readSession(request);
   if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
+  await expireStaleMatches();
   const local = process.env.DUCHE_LOCAL_GAME_SERVER_ENDPOINT;
   if (local) {
     const split = local.lastIndexOf(":");
