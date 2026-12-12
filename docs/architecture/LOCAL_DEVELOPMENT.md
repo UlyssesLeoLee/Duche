@@ -79,3 +79,8 @@ Do not enable DUCHE_DEV_AUTH_ENABLED in production. Production identity must com
 ## Local/cloud parity
 
 Local mode uses a development-only fake Agones allocator, but retains the same ten-player queue, signed join-ticket issuance and Rust ticket verification. Production replaces only the allocator endpoint and secrets with the mTLS Agones Allocator. The authoritative Rust simulation remains the same executable.
+
+
+## Local server metrics
+
+The local game-server container exposes Prometheus metrics at http://localhost:9464/metrics and a health endpoint at http://localhost:9464/healthz. The endpoint reports 60 Hz tick behavior, active rooms, connected players and accepted/rejected UDP inputs.

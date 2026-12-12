@@ -28,6 +28,8 @@ services:
       DUCHE_MCP_ENABLED: "0"
       DUCHE_ICE_BIND: 0.0.0.0:7411
       DUCHE_ICE_UDP_BIND: 0.0.0.0:7412
+      DUCHE_METRICS_ENABLED: "1"
+      DUCHE_METRICS_BIND: 0.0.0.0:9464
       DUCHE_RANK_DB: /tmp/duche-local-accounts.json
       DUCHE_JOIN_TICKET_SECRET: local-only-change-this-to-another-32-character-secret
       DUCHE_RESULT_WEBHOOK_SECRET: local-only-change-this-to-a-third-32-character-secret
@@ -36,6 +38,7 @@ services:
     ports:
       - "7411:7411/tcp"
       - "7412:7412/udp"
+      - "9464:9464/tcp"
 
   agones-sdk:
     image: us-docker.pkg.dev/agones-images/release/agones-sdk:1.62.0

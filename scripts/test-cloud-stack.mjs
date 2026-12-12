@@ -15,6 +15,9 @@ async function api(path, init) {
 
 const health = await api("/api/health");
 if (health.status !== "ok") throw new Error("control-plane health check failed");
+const metricsResponse = await fetch("http://127.0.0.1:9464/metrics");
+const metricsText = await metricsResponse.text();
+if (!metricsResponse.ok || !metricsText.includes("duche_game_server_up 1")) throw new Error("game-server Prometheus metrics endpoint is unavailable");
 const players = [];
 for (let i = 0; i < 10; i++) players.push(await api("/api/dev/session", { method: "POST" }));
 

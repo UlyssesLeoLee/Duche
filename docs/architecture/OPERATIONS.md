@@ -40,3 +40,22 @@ The production game transport is still newline-delimited JSON over TCP. This is 
 - For cloud rollout, verify Agones Allocator mTLS, join-ticket verification, signed result idempotency, Fleet buffer and node autoscaling.
 - Measure p50/p95/p99 RTT, jitter, packet loss, server tick rate, allocation latency, reconnect rate, CPU throttling and memory before enabling ranked matchmaking.
 - Do not enable ranked mode until human playtests and balance review pass.
+
+
+## Game-server observability
+
+Each Agones GameServer exposes an internal-only Prometheus endpoint on port 9464:
+- /metrics: authoritative tick count/duration/overruns, active rooms, connected players, accepted UDP inputs and rejected UDP inputs.
+- /healthz: process health.
+The metrics port is a container port, not an Agones player allocation port or public load-balancer port.
+
+After GKE is deployed, install the optional Prometheus/Grafana stack:
+
+    $env:DUCHE_GRAFANA_ADMIN_PASSWORD = "<unique-password-at-least-20-characters>"
+    .\scripts\deploy-monitoring.ps1
+
+Then open Grafana locally with:
+
+    kubectl port-forward -n monitoring svc/duche-observability-grafana 3000:80
+
+The current UDP channel authenticates each input with the per-session token and monotonic sequence. This is not encryption: public ranked launch remains blocked until the join/control channel and UDP input transport have authenticated encryption and key rotation.

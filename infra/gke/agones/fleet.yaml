@@ -34,10 +34,18 @@ spec:
         metadata:
           labels:
             app: duche-game-server
+          annotations:
+            prometheus.io/scrape: "true"
+            prometheus.io/port: "9464"
+            prometheus.io/path: "/metrics"
         spec:
           terminationGracePeriodSeconds: 50
           containers:
             - name: game-server
+              ports:
+                - name: metrics
+                  containerPort: 9464
+                  protocol: TCP
               image: __DUCHE_IMAGE__
               imagePullPolicy: Always
               env:
@@ -55,6 +63,10 @@ spec:
                   value: "0.0.0.0:7411"
                 - name: DUCHE_ICE_UDP_BIND
                   value: "0.0.0.0:7412"
+                - name: DUCHE_METRICS_ENABLED
+                  value: "1"
+                - name: DUCHE_METRICS_BIND
+                  value: "0.0.0.0:9464"
                 - name: DUCHE_RANK_DB
                   value: "/tmp/duche-accounts.json"
                 - name: DUCHE_JOIN_TICKET_SECRET

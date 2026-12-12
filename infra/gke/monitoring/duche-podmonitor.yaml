@@ -1,0 +1,20 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: duche-game-servers
+  namespace: monitoring
+  labels:
+    release: duche-observability
+    app.kubernetes.io/part-of: duche
+spec:
+  namespaceSelector:
+    matchNames:
+      - duche-prod
+  selector:
+    matchLabels:
+      app: duche-game-server
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s
