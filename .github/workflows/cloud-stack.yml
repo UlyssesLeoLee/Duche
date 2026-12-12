@@ -1,7 +1,7 @@
 name: Duche cloud stack CI
 on:
   push:
-    branches: [cloud-gke-agones-vercel]
+    branches: [cloud-gke-agones-vercel, dev]
     paths:
       - 'core/**'
       - 'server/**'
