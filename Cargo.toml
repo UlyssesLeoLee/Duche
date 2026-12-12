@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["core", "client", "server", "mock"]
+exclude = ["backend/rust-game-server"]
 default-members = ["client"]
 [workspace.package]
 version = "0.3.0"

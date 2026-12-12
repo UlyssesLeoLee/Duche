@@ -1,0 +1,88 @@
+apiVersion: agones.dev/v1
+kind: Fleet
+metadata:
+  name: duche-5v5
+  namespace: duche-prod
+  labels:
+    app.kubernetes.io/part-of: duche
+spec:
+  replicas: 2
+  scheduling: Packed
+  template:
+    metadata:
+      labels:
+        app: duche-game-server
+        duche.dev/mode: ice-breakout-5v5
+    spec:
+      ports:
+        - name: default
+          portPolicy: Dynamic
+          containerPort: 7411
+          protocol: TCP
+      health:
+        disabled: false
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        failureThreshold: 3
+      sdkServer:
+        logLevel: Info
+      template:
+        metadata:
+          labels:
+            app: duche-game-server
+        spec:
+          terminationGracePeriodSeconds: 50
+          containers:
+            - name: game-server
+              image: __DUCHE_IMAGE__
+              imagePullPolicy: Always
+              env:
+                - name: DUCHE_AGONES_ENABLED
+                  value: "1"
+                - name: DUCHE_SINGLE_MATCH
+                  value: "1"
+                - name: DUCHE_REQUIRE_JOIN_TICKET
+                  value: "1"
+                - name: DUCHE_CLOUD_ACCOUNT_MODE
+                  value: "1"
+                - name: DUCHE_MCP_ENABLED
+                  value: "0"
+                - name: DUCHE_ICE_BIND
+                  value: "0.0.0.0:7411"
+                - name: DUCHE_RANK_DB
+                  value: "/tmp/duche-accounts.json"
+                - name: DUCHE_JOIN_TICKET_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: duche-game-secrets
+                      key: join-ticket-secret
+                - name: DUCHE_RESULT_WEBHOOK_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: duche-game-secrets
+                      key: result-webhook-secret
+                - name: DUCHE_RESULT_WEBHOOK_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: duche-game-secrets
+                      key: result-webhook-url
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+                limits:
+                  cpu: "2"
+                  memory: 1Gi
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: 10001
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}

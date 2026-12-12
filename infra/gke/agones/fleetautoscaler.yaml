@@ -1,0 +1,13 @@
+apiVersion: autoscaling.agones.dev/v1
+kind: FleetAutoscaler
+metadata:
+  name: duche-5v5-buffer
+  namespace: duche-prod
+spec:
+  fleetName: duche-5v5
+  policy:
+    type: Buffer
+    buffer:
+      bufferSize: 2
+      minReplicas: 2
+      maxReplicas: 30

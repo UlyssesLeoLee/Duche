@@ -1,0 +1,39 @@
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$Project = $env:PROJECT_ID
+$Region = if ($env:REGION) { $env:REGION } else { "asia-northeast1" }
+$Cluster = if ($env:CLUSTER_NAME) { $env:CLUSTER_NAME } else { "duche-agones" }
+$Repository = if ($env:ARTIFACT_REPOSITORY) { $env:ARTIFACT_REPOSITORY } else { "duche" }
+if (-not $Project) { throw "Set PROJECT_ID first" }
+foreach ($name in @("DUCHE_JOIN_TICKET_SECRET", "DUCHE_RESULT_WEBHOOK_SECRET", "DUCHE_RESULT_WEBHOOK_URL")) { if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set $name first" } }
+gcloud config set project $Project | Out-Null
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com
+ gcloud artifacts repositories describe $Repository --location $Region *> $null
+if ($LASTEXITCODE -ne 0) { gcloud artifacts repositories create $Repository --repository-format=docker --location $Region --description "Duche Agones game-server images"; if ($LASTEXITCODE -ne 0) { throw "Artifact Registry repository creation failed" } }
+gcloud container clusters describe $Cluster --region $Region *> $null
+if ($LASTEXITCODE -ne 0) {
+  gcloud container clusters create $Cluster --region $Region --release-channel regular --machine-type e2-standard-4 --num-nodes 1 --enable-ip-alias --enable-autoscaling --min-nodes 1 --max-nodes 6 --tags duche-game-server
+  if ($LASTEXITCODE -ne 0) { throw "GKE cluster creation failed" }
+}
+$firewall = "allow-duche-agones-game-ports"
+gcloud compute firewall-rules describe $firewall *> $null
+if ($LASTEXITCODE -ne 0) {
+  gcloud compute firewall-rules create $firewall --network default --allow tcp:7000-8000 --target-tags duche-game-server --source-ranges 0.0.0.0/0
+  if ($LASTEXITCODE -ne 0) { throw "Firewall rule creation failed" }
+}
+gcloud container clusters get-credentials $Cluster --region $Region
+helm repo add agones https://agones.dev/chart/stable
+helm repo update
+helm upgrade --install agones agones/agones --namespace agones-system --create-namespace --version 1.62.0 --wait
+kubectl apply -f infra/gke/agones/namespace.yaml
+kubectl create secret generic duche-game-secrets -n duche-prod --from-literal=join-ticket-secret=$env:DUCHE_JOIN_TICKET_SECRET --from-literal=result-webhook-secret=$env:DUCHE_RESULT_WEBHOOK_SECRET --from-literal=result-webhook-url=$env:DUCHE_RESULT_WEBHOOK_URL --dry-run=client -o yaml | kubectl apply -f -
+$Image = "$Region-docker.pkg.dev/$Project/$Repository/duche-game-server:latest"
+gcloud auth configure-docker "$Region-docker.pkg.dev" --quiet
+docker buildx build --platform linux/amd64 -f deploy/game-server.Dockerfile -t $Image --push .
+if ($LASTEXITCODE -ne 0) { throw "Game-server image build/push failed" }
+$manifest = (Get-Content -Raw infra/gke/agones/fleet.yaml).Replace("__DUCHE_IMAGE__", $Image)
+$manifest | kubectl apply -f -
+kubectl apply -f infra/gke/agones/fleetautoscaler.yaml
+Write-Host "Deployed Duche Agones Fleet. Check with: kubectl get gameservers -n duche-prod" -ForegroundColor Green
+Write-Host "Allocator endpoint: kubectl get svc agones-allocator -n agones-system" -ForegroundColor Yellow

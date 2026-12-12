@@ -1,3 +1,9 @@
-/target/
-/dist/
-/screenshots/
+/target
+/target-windows
+/dist
+*.blend1
+*.tmp
+.DS_Store
+.local-secrets/
+web/node_modules/
+web/.next/

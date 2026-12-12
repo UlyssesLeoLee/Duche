@@ -1,0 +1,38 @@
+# Duche cloud architecture
+
+## Runtime boundaries
+
+| Component | Runtime | Responsibility |
+|---|---|---|
+| Bevy client | Windows/Linux native | Input, prediction, interpolation, rendering and audio |
+| Rust match authority | GKE + Agones GameServer | 60 Hz deterministic simulation, collision, damage, weapons, projectile patterns, AI and match result |
+| Control plane | Vercel Next.js Functions | Session verification, 5v5 queue, Agones allocation, signed join tickets, result webhook, leaderboard |
+| Persistent data | PostgreSQL (Neon or another managed provider) | Players, rating, queue, match assignments and results |
+| Source of truth | Duche monorepo | Client, Rust core, game server, Vercel control plane, infra and tests |
+
+Vercel is not the real-time simulation host. The match server receives the join ticket and owns the authoritative match. Vercel allocates a ready Agones GameServer and returns its direct endpoint to the client. The client connects directly to that endpoint; it does not relay every frame through Vercel.
+
+## Match lifecycle
+
+1. Player obtains a short-lived API session from the configured identity provider.
+2. Player joins the PostgreSQL queue. The matcher anchors on the oldest ticket and selects nine players within a rating window.
+3. Players are sorted by rating and distributed using alternating slots (0,5,1,6,2,7,3,8,4,9) to reduce team rating imbalance.
+4. The control plane creates a match record and asks the Agones Allocator for a GameServer in the dedicated namespace.
+5. Once allocated, each player receives a signed join ticket binding player ID, account token, match ID, seat, ranked flag, issuer, audience and expiry.
+6. The Rust server verifies the ticket, assigns the fixed seat, marks itself ready through the Agones SDK, and runs the match. Unticketed joins are rejected in cloud mode.
+7. The Rust authority settles its local deterministic rating state and posts the signed result payload to Vercel. Vercel verifies the HMAC, checks all ten account hashes and commits match/leaderboard changes transactionally.
+8. Agones shuts down the GameServer after the result has been delivered and the drain window has elapsed.
+
+## Source integration
+
+RustGameServer is imported into backend/rust-game-server as a Git subtree snapshot, preserving its original Cargo workspace and service boundaries. This avoids silently changing its edition, dependency graph or build scripts. It is physically part of Duche, not a submodule or runtime dependency. scripts/sync-rgs-backend.ps1 updates the snapshot from the selected upstream branch. Duche-specific match authority and Vercel control-plane code remain in the top-level workspace/web project until service adapters are migrated and verified.
+
+## Local/cloud parity
+
+- Local: Docker Compose runs PostgreSQL, Next.js dev server, Rust ice-server and Agones local SDK sidecar. The native Bevy client connects to localhost:7411.
+- Cloud: Vercel serves the control plane and GKE/Agones hosts match processes. Only environment variables and allocator endpoints change.
+- CI: root Rust tests, web typecheck/build and game-server Docker build run together. Kubernetes manifests and deployment scripts are versioned in this repository.
+
+## Current transport decision
+
+The existing client/server protocol is newline-delimited JSON over TCP. Agones exposes it through a dynamically allocated TCP port to preserve the working local multiplayer flow. This is an integration baseline, not a final competitive-networking claim: TCP head-of-line blocking can degrade movement under loss. A versioned UDP transport with sequence numbers, snapshot deltas, client prediction and server reconciliation remains a required performance phase before high-level ranked scale.
