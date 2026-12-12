@@ -81,5 +81,10 @@ jobs:
           done
           node -e 'const h=require("/tmp/health.json"); if(h.status!=="ok") process.exit(1)'
           docker compose -f docker-compose.local.yml exec -T web npm run db:migrate
+          for i in $(seq 1 40); do
+            if docker compose -f docker-compose.local.yml logs game-server 2>&1 | grep -q AGONES_READY; then break; fi
+            sleep 1
+          done
+          docker compose -f docker-compose.local.yml logs game-server 2>&1 | grep -q AGONES_READY
           node scripts/test-cloud-stack.mjs
           docker compose -f docker-compose.local.yml logs game-server agones-sdk

@@ -37,6 +37,22 @@ for (const session of players) {
   tickets.push(status.join_ticket);
 }
 
+async function waitForServer() {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      await new Promise((resolve, reject) => {
+        const probe = net.createConnection({ host: gameHost, port: gamePort });
+        probe.once("connect", () => { probe.end(); resolve(); });
+        probe.once("error", reject);
+      });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw new Error("Rust game server did not open its TCP port");
+}
+
 function join(ticket) {
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: gameHost, port: gamePort });
@@ -61,6 +77,7 @@ function join(ticket) {
   });
 }
 
+await waitForServer();
 const joined = await join(tickets[0]);
 await mkdir(".local-secrets", { recursive: true });
 const launch = "cargo run -p nemesis-client -- --ice --online=" + gameHost + ":" + gamePort + " --join-ticket=" + tickets[1];
