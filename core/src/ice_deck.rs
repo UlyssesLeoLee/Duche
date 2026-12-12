@@ -5,10 +5,10 @@ pub const SLOTS:usize=6;
 pub const MAX_PROJECTILES:usize=128;
 
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]
-pub enum Card{#[default]Empty,Cannon,Scatter,Rail,Magnet,Primer,Relay,Plating,Repair,Nitro,Rescue,Repeater,Flak,Rocket,Mortar,Harpoon,Mine,Emp,Drone}
+pub enum Card{#[default]Empty,Cannon,Scatter,Rail,Magnet,Primer,Relay,Plating,Repair,Nitro,Rescue,Repeater,Flak,Rocket,Mortar,Harpoon,Mine,Emp,Drone,Pulse,Spiral,SeekerSwarm}
 impl Card{
- pub fn name(self)->&'static str{match self{Self::Empty=>"EMPTY",Self::Cannon=>"AUTO CANNON",Self::Scatter=>"SCATTERGUN",Self::Rail=>"RAIL LANCE",Self::Magnet=>"MAGNET",Self::Primer=>"PRIMER",Self::Relay=>"RANGE RELAY",Self::Plating=>"PLATING",Self::Repair=>"REPAIR BEAM",Self::Nitro=>"NITRO",Self::Rescue=>"RESCUE BEAM",Self::Repeater=>"REPEATER",Self::Flak=>"FLAK BURST",Self::Rocket=>"SEEKER ROCKET",Self::Mortar=>"MORTAR",Self::Harpoon=>"HARPOON",Self::Mine=>"MINE LAYER",Self::Emp=>"EMP PULSE",Self::Drone=>"HUNTER DRONE"}}
- pub fn icon(self)->usize{match self{Self::Empty=>0,Self::Cannon=>6,Self::Scatter=>7,Self::Rail=>8,Self::Magnet=>2,Self::Primer=>16,Self::Relay=>4,Self::Plating=>13,Self::Repair=>13,Self::Nitro=>4,Self::Rescue=>2,Self::Repeater=>7,Self::Flak=>8,Self::Rocket=>6,Self::Mortar=>8,Self::Harpoon=>2,Self::Mine=>13,Self::Emp=>16,Self::Drone=>6}}
+ pub fn name(self)->&'static str{match self{Self::Empty=>"EMPTY",Self::Cannon=>"AUTO CANNON",Self::Scatter=>"SCATTERGUN",Self::Rail=>"RAIL LANCE",Self::Magnet=>"MAGNET",Self::Primer=>"PRIMER",Self::Relay=>"RANGE RELAY",Self::Plating=>"PLATING",Self::Repair=>"REPAIR BEAM",Self::Nitro=>"NITRO",Self::Rescue=>"RESCUE BEAM",Self::Repeater=>"REPEATER",Self::Flak=>"FLAK BURST",Self::Rocket=>"SEEKER ROCKET",Self::Mortar=>"MORTAR",Self::Harpoon=>"HARPOON",Self::Mine=>"MINE LAYER",Self::Emp=>"EMP PULSE",Self::Drone=>"HUNTER DRONE",Self::Pulse=>"PULSE RING",Self::Spiral=>"SPIRAL SUPPRESSOR",Self::SeekerSwarm=>"SEEKER SWARM"}}
+ pub fn icon(self)->usize{match self{Self::Empty=>0,Self::Cannon=>6,Self::Scatter=>7,Self::Rail=>8,Self::Magnet=>2,Self::Primer=>16,Self::Relay=>4,Self::Plating=>13,Self::Repair=>13,Self::Nitro=>4,Self::Rescue=>2,Self::Repeater=>7,Self::Flak=>8,Self::Rocket=>6,Self::Mortar=>8,Self::Harpoon=>2,Self::Mine=>13,Self::Emp=>16,Self::Drone=>6,Self::Pulse=>16,Self::Spiral=>8,Self::SeekerSwarm=>6}}
  fn spec(self)->Option<Spec>{
   use Effect::*;use Flight::*;
   let s=match self{
@@ -26,13 +26,19 @@ impl Card{
    Self::Emp=>Spec::new(5.,20.,13.,240,1.0,0.9,28.,3.5,0.93,0.,0,70,1,Bolt,Emp),
    Self::Drone=>Spec::new(10.,30.,21.,300,4.0,1.0,8.,1.4,0.90,0.075,0,240,1,Drone,Explosive),
    Self::Repair=>Spec::new(0.,18.,10.,180,8.0,0.,0.,0.,0.82,0.,0,1,1,Beam,Repair),
+   // Full-circle low-damage shots create explicit safe lanes between projectiles.
+   Self::Pulse=>Spec::new(12.,36.,24.,240,18.,0.9,28.,0.,-1.0,0.,24,90,12,Bolt,Kinetic),
+   // Spiral projectiles curve at a fixed angular rate; they never snap to the target.
+   Self::Spiral=>Spec::new(14.,38.,26.,270,18.,1.0,18.,0.,-1.0,0.045,20,150,2,Spiral,Kinetic),
+   // Three guided missiles have a strict turn-rate cap and a readable launch windup.
+   Self::SeekerSwarm=>Spec::new(20.,50.,34.,300,24.,1.4,14.,2.2,0.72,0.035,30,210,3,Guided,Explosive),
    _=>return None,
   };
   Some(s)
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
-pub enum Flight{Bolt,Rail,Guided,Mortar,Mine,Drone,Beam}
+pub enum Flight{Bolt,Rail,Guided,Mortar,Mine,Drone,Beam,Spiral}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
 pub enum Effect{Kinetic,Explosive,Pull,Emp,Repair,Rescue}
 #[derive(Clone,Copy,Debug)]
@@ -157,6 +163,7 @@ fn advance(w:&mut World){
   p.age=p.age.saturating_add(1);if p.age>=p.ttl{if p.flight==Flight::Mine{continue;}if p.flight==Flight::Mortar{impact(w,p,p.destination,None);}continue;}
   if p.flight==Flight::Mine{if p.age>=p.arming{let trigger=(0..w.cars.len()).filter(|&j|w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)).find(|&j|distance(w.cars[j].p,p.p)<3.8);if trigger.is_some(){impact(w,p,p.p,None);continue;}}active.push(p);continue;}
   if p.warmup>0{p.warmup-=1;active.push(p);continue;}
+  if p.flight==Flight::Spiral{p.velocity=rotate(p.velocity,p.turn_rate);}
   if p.flight==Flight::Guided||p.flight==Flight::Drone{if let Some(j)=p.target.map(|x|x as usize).filter(|&j|j<w.cars.len()&&w.cars[j].team!=p.team as usize&&w.cars[j].smoke_ticks==0){let desired=(w.cars[j].p-p.p).unit();let current=p.velocity.unit();let a=current.z.atan2(current.x);let b=desired.z.atan2(desired.x);let delta=(b-a+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;let angle=a+delta.clamp(-p.turn_rate,p.turn_rate);p.velocity=V::new(angle.cos(),angle.sin())*p.velocity.len();}else{p.target=None;}}
   let old=p.p;p.p=p.p+p.velocity*(1./60.);p.travelled+=(p.p-old).len();if p.flight!=Flight::Mortar&&p.flight!=Flight::Mine&&p.travelled>p.max_range{continue;}
   let collision=(0..w.cars.len()).filter(|&j|j!=p.owner as usize&&w.cars[j].team!=p.team as usize&&(!w.duel||j%5==0)&&Some(j)!=p.last_hit.map(|x|x as usize)).find(|&j|distance(w.cars[j].p,p.p)<1.55);
@@ -178,7 +185,8 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
   let Some((j,d))=target_for(w,i,k,spec,aim)else{continue;};
   if spec.flight==Flight::Beam{let mut p=projectile(w,i,k,Some(j),spec);p.p=w.cars[i].p;p.destination=w.cars[j].p;impact(w,p,w.cars[j].p,Some(j));}
   else if w.projectiles.len()+launches.len()<MAX_PROJECTILES{
-   if spec.flight==Flight::Mine{let mut p=projectile(w,i,k,Some(j),spec);p.destination=w.cars[j].p;p.p=w.cars[i].p+aim*d.min(8.);p.arming=45;launches.push(p);}
+   if matches!(w.cars[i].deck.slots[k].card,Card::Pulse|Card::Spiral){let card=w.cars[i].deck.slots[k].card;for pellet in 0..spec.pellets{if w.projectiles.len()+launches.len()>=MAX_PROJECTILES{break;}let mut p=projectile(w,i,k,Some(j),spec);let count=spec.pellets.max(1)as f32;let angle=if card==Card::Pulse{std::f32::consts::TAU*pellet as f32/count}else{(pellet as f32-(count-1.)*0.5)*0.22};p.velocity=rotate(aim*spec.speed,angle);p.target=None;p.damage=spec.damage/count;p.impulse=spec.impulse/count.sqrt();launches.push(p);}}
+   else if spec.flight==Flight::Mine{let mut p=projectile(w,i,k,Some(j),spec);p.destination=w.cars[j].p;p.p=w.cars[i].p+aim*d.min(8.);p.arming=45;launches.push(p);}
    else if spec.pellets>1{for pellet in 0..spec.pellets{if w.projectiles.len()+launches.len()>=MAX_PROJECTILES{break;}let mut p=projectile(w,i,k,Some(j),spec);let center=(spec.pellets-1)as f32*0.5;let angle=(pellet as f32-center)*0.085;p.velocity=rotate(p.velocity,angle);p.damage=spec.damage/spec.pellets as f32;p.impulse=spec.impulse/(spec.pellets as f32).sqrt();p.ttl=spec.ttl;launches.push(p);}}
    else{launches.push(projectile(w,i,k,Some(j),spec));}
   }
@@ -217,4 +225,8 @@ pub(super) fn step(w:&mut World,inputs:&[super::Input;10]){
 #[test]fn maximum_weapon_range_prevents_new_lock_beyond_the_band(){let mut w=arena(Card::Cannon,25.);let mut a=[super::super::Input::default();10];a[0].aim=Some(V::new(1.,0.));step(&mut w,&a);assert_eq!(w.cars[0].deck.shots,0);assert!(w.projectiles.is_empty());}
 #[test]fn mine_expires_without_triggering_after_its_lifetime(){let mut w=arena(Card::Mine,8.);let p=Projectile{owner:0,team:0,slot:0,card:Card::Mine,flight:Flight::Mine,effect:Effect::Explosive,turn_rate:0.,p:V::new(8.,0.),origin:V::default(),velocity:V::default(),target:Some(5),destination:V::new(8.,0.),max_range:14.,age:599,ttl:600,warmup:0,arming:45,splash:3.8,damage:6.,impulse:2.5,pierce:0,last_hit:None,travelled:0.};w.projectiles.push(p);advance(&mut w);assert!(w.projectiles.is_empty());assert_eq!(w.cars[5].hp,100.);}
 #[test]fn enemy_projectiles_never_damage_friendly_cars(){let mut w=arena(Card::Cannon,8.);w.cars[1].p=V::new(8.,0.);w.cars[1].team=0;let p=Projectile{owner:0,team:0,slot:0,card:Card::Cannon,flight:Flight::Bolt,effect:Effect::Kinetic,turn_rate:0.,p:V::new(8.,0.),origin:V::default(),velocity:V::new(1.,0.),target:Some(1),destination:V::new(8.,0.),max_range:24.,age:1,ttl:10,warmup:0,arming:0,splash:0.,damage:5.,impulse:1.,pierce:0,last_hit:None,travelled:0.};impact(&mut w,p,p.p,Some(1));assert_eq!(w.cars[1].hp,100.);}
+
+ #[test]fn pulse_ring_emits_evenly_spaced_projectiles_with_safe_gaps(){let mut w=arena(Card::Pulse,20.);let mut inputs=[super::super::Input::default();10];inputs[0].aim=Some(V::new(1.,0.));step(&mut w,&inputs);assert_eq!(w.projectiles.len(),12);assert!(w.projectiles.iter().all(|p|p.target.is_none()));let mut angles:Vec<f32>=w.projectiles.iter().map(|p|p.velocity.z.atan2(p.velocity.x)).collect();angles.sort_by(f32::total_cmp);for i in 0..angles.len(){let next=if i+1<angles.len(){angles[i+1]}else{angles[0]+std::f32::consts::TAU};assert!((next-angles[i]-std::f32::consts::TAU/12.).abs()<0.001);}}
+ #[test]fn spiral_projectile_curves_by_a_bounded_fixed_angle(){let mut w=arena(Card::Spiral,20.);let mut inputs=[super::super::Input::default();10];inputs[0].aim=Some(V::new(1.,0.));step(&mut w,&inputs);assert_eq!(w.projectiles.len(),2);for p in &mut w.projectiles{p.warmup=0;}let before=w.projectiles[0].velocity;advance(&mut w);let after=w.projectiles[0].velocity;let delta=(after.z.atan2(after.x)-before.z.atan2(before.x)+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;assert!((delta-0.045).abs()<0.001);}
+ #[test]fn seeker_swarm_turn_rate_is_limited_per_simulation_tick(){let mut w=arena(Card::SeekerSwarm,24.);let mut inputs=[super::super::Input::default();10];inputs[0].aim=Some(V::new(1.,0.));step(&mut w,&inputs);assert_eq!(w.projectiles.len(),3);w.cars[5].p=V::new(24.,20.);for p in &mut w.projectiles{p.warmup=0;}let before=w.projectiles[0].velocity;advance(&mut w);let after=w.projectiles[0].velocity;let delta=(after.z.atan2(after.x)-before.z.atan2(before.x)+std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)-std::f32::consts::PI;assert!(delta.abs()<=0.036);}
 }
