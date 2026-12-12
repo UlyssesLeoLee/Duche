@@ -1,0 +1,9 @@
+/.git
+/.github
+/target
+/target-windows
+/dist
+/.local-secrets
+/web/node_modules
+/web/.next
+/backend/rust-game-server/target
