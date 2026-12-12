@@ -165,7 +165,7 @@ fn udp_session(
                 }
                 _ => return Err(io::Error::other("invalid UDP-mode snapshot")),
             }
-            std::thread::sleep(Duration::from_millis(15));
+            std::thread::sleep(Duration::from_millis(5));
         }
     })();
     stop.store(true, Ordering::Release);

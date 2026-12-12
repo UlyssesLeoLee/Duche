@@ -192,6 +192,9 @@ try {
   if (result.simulation_tick_hz_min < 30) {
     throw new Error("authoritative simulation fell below 30 Hz under ten-player load: " + JSON.stringify(result));
   }
+  if (result.client_snapshot_rtt_ms.samples < 400 || result.client_snapshot_rtt_ms.p95 > 250) {
+    throw new Error("ten-player snapshot transport exceeded its throughput/latency guardrail: " + JSON.stringify(result));
+  }
   await mkdir("e2e-report", { recursive: true });
   await writeFile("e2e-report/ten-player-soak.json", JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
