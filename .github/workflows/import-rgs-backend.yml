@@ -1,0 +1,42 @@
+name: Import RustGameServer backend subtree
+on:
+  push:
+    branches: [cloud-gke-agones-vercel]
+    paths: [.github/workflows/import-rgs-backend.yml]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: RustGameServer source branch
+        required: false
+        default: agent/nim3/ulys-268
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: cloud-gke-agones-vercel
+          fetch-depth: 0
+          token: ${{ github.token }}
+      - name: Install git-subtree
+        run: sudo apt-get update && sudo apt-get install -y git-subtree
+      - name: Import complete RustGameServer workspace
+        env:
+          SOURCE_REF: ${{ inputs.source_ref || 'agent/nim3/ulys-268' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f backend/rust-game-server/Cargo.toml ]; then
+            echo "RustGameServer subtree already exists; no overwrite performed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add rust-game-server https://github.com/UlyssesLeoLee/RustGameServer.git
+          git subtree add --prefix=backend/rust-game-server rust-game-server "$SOURCE_REF" --squash
+          git push origin HEAD:cloud-gke-agones-vercel
+      - name: Verify imported nested workspace
+        run: test -f backend/rust-game-server/Cargo.toml && test -f backend/rust-game-server/Cargo.lock

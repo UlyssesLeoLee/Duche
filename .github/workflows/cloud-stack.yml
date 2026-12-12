@@ -1,0 +1,63 @@
+name: Duche cloud stack CI
+on:
+  push:
+    branches: [cloud-gke-agones-vercel]
+    paths:
+      - 'core/**'
+      - 'server/**'
+      - 'client/**'
+      - 'web/**'
+      - 'deploy/**'
+      - 'infra/**'
+      - 'scripts/**'
+      - 'docker-compose.local.yml'
+      - '.github/workflows/cloud-stack.yml'
+  pull_request:
+    branches: [cloud-gke-agones-vercel]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: duche-cloud-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test deterministic core
+        run: cargo test -p nemesis-core
+      - name: Test and build authoritative server
+        run: cargo test -p nemesis-server && cargo build --release -p nemesis-server --bin ice-server
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build Vercel application
+        env:
+          DATABASE_URL: postgres://duche:duche_local_password@127.0.0.1:5432/duche
+          DUCHE_AUTH_SECRET: ci-only-change-this-to-at-least-32-random-characters
+          DUCHE_JOIN_TICKET_SECRET: ci-only-change-this-to-another-32-character-secret
+          DUCHE_RESULT_WEBHOOK_SECRET: ci-only-change-this-to-a-third-32-character-secret
+        run: npm run build
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build Agones game-server container
+        run: docker build -f deploy/game-server.Dockerfile -t duche-game-server:ci .
