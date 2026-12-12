@@ -1,0 +1,184 @@
+.claude/
+.serena/
+__pycache__/
+.worktree.env
+# Cargo build artifacts (per 2026-08-27 16:48 self-review 发现历史漏洞)
+# RGS 仓库的 [profile.release] 配置下 target/ 持续增长,
+# 此前未在 .gitignore 中导致 git add -A 会把 6000+ .d / .rlib / .rmeta 全 stage
+/target/
+**/target/
+target/
+**/x86_64-unknown-linux-gnu/
+**/x86_64-unknown-linux-musl/
+
+# Local env files（含 DB 密码 / NATS / K8s 等敏感信息，per RGS-SEC-100 §7 Secret 管理）
+.env
+.env.local
+.env.*.local
+
+# .env.example 模板（无敏感值）应入 git
+
+# Reviewer worktree cargo 输出（per RGS-REV-009 COMMIT_PROPOSAL §65
+# + RGS-REV-010 _total §11: V1-V5 verifier 落盘的 cargo log 不入 commit,
+# 留作临时调试材料, 避免污染 review 报告 diff）
+docs/00-**/reviews/**/cargo-*.log
+
+# Agent session 临时工作目录(per 2026-08-24 主对话决策)
+# 内容: session 内的 grep extract / b1 evidence copy / regression log 等
+# 这些是过程产物,不进 git 也不归档
+.run-logs/
+
+# 隔离 0 字节误建文件 + session 临时删除缓冲
+.git-trash/
+
+# tools/rgs-web/ 依赖(per RGS-WEB-PLAN-2026-08-26 §6.2 npm install SOP)
+# server.js 是备选实现,server-no-deps.js 是当前运行版(零依赖,无 node_modules)
+# node_modules 实际未在 commit(per commit 5f827ee),规则是预防未来 npm install 误入
+tools/rgs-web/node_modules/
+
+# Rust cargo 构建输出 (per 2026-08-27 本地 k3s 部署后产生的 untracked target/)
+# 模式仅匹配仓库根 target/, 不影响 nested crate (e.g. crates/*/target 仍可显式
+# 排除于各子 crate 自身的 .gitignore 或本文件后续追加)
+target/
+
+# Per-bucket cargo build 残留 (per 2026-09-02 11:00 JST B1 派生约束)
+# 派生约束: 派生约束 L12 硬 ban 兜底, 多 worker 并行 PT 派工时
+# 各自用 target-bucket-<id>/ 避免 lock, 派工结束必须清理
+target-bucket-*/
+target-bucket-*/**
+
+# Per-worker cargo build dir (per 2026-09-03 08:42 JST L11 dir lock 修复)
+# 全局 CARGO_TARGET_DIR=E:/DevCache/cargo/target 让 5 worktree 各自 target/ 失效,
+# worker 内部 $env:CARGO_TARGET_DIR = "target-r1-<scope>" 覆盖全局
+# 派工结束必须清理, .gitignore 兜底防未清理污染 git status
+target-r1-*/
+target-r1-*/**
+
+# W2 启动 2 worker per-worker build dir (per 2026-09-04 17:50 JST W2 启动)
+# worker-1: $env:CARGO_TARGET_DIR = "target-w2-worker1"
+# worker-2: $env:CARGO_TARGET_DIR = "target-w2-login-rank-conn_login-recruit-group_control-activity"
+# 派工结束必须清理, .gitignore 兜底防未清理污染 git status
+target-w2-*/
+target-w2-*/**
+
+# W3 启动 5 worker per-worker build dir (per 2026-09-04 18:03 JST W3 启动 Phase 3)
+# worker-1: $env:CARGO_TARGET_DIR = "target-w3-player-6module"
+# worker-2: $env:CARGO_TARGET_DIR = "target-w3-economy-6module"
+# worker-3: $env:CARGO_TARGET_DIR = "target-w3-match-6module"
+# worker-4: $env:CARGO_TARGET_DIR = "target-w3-social-6module"
+# worker-5: $env:CARGO_TARGET_DIR = "target-w3-admin-card-batch-6module"
+# 派工结束必须清理, .gitignore 兜底防未清理污染 git status
+target-w3-*/
+target-w3-*/**
+
+# W41 启动 6 worker per-worker build dir (per 2026-09-08 14:21 JST W41 派工 Phase 1)
+# worker-1 ut-account:   $env:CARGO_TARGET_DIR = "target-r41-account"
+# worker-2 ut-economy:   $env:CARGO_TARGET_DIR = "target-r41-economy"
+# worker-3 ut-scene:     $env:CARGO_TARGET_DIR = "target-r41-scene"
+# worker-4 ut-battle:    $env:CARGO_TARGET_DIR = "target-r41-battle"
+# worker-5 ut-network:   $env:CARGO_TARGET_DIR = "target-r41-network"
+# worker-6 ut-sub8:      $env:CARGO_TARGET_DIR = "target-r41-sub8"
+# 派工结束必须清理, .gitignore 兜底防未清理污染 git status
+target-r4*/
+target-r4*/**
+
+# W41 启动 6 worker per-worker build dir 补充 (per 2026-09-08 14:21 JST W41 派工 Phase 1)
+# worker-1 ut-account:   $env:CARGO_TARGET_DIR = "target-r41-account"
+# worker-2 ut-economy:   $env:CARGO_TARGET_DIR = "target-r41-economy"
+# worker-3 ut-scene:     $env:CARGO_TARGET_DIR = "target-r41-scene"
+# worker-4 ut-battle:    $env:CARGO_TARGET_DIR = "target-r41-battle"
+# worker-5 ut-network:   $env:CARGO_TARGET_DIR = "target-r41-network"
+# worker-6 ut-sub8:      $env:CARGO_TARGET_DIR = "target-r41-sub8"
+# 派工结束必须清理, .gitignore 兜底防未清理污染 git status
+target-r17-*/
+target-r17-*/**
+
+target-r22-*/
+target-r22-*/**
+
+target-r34-*/
+target-r34-*/**
+
+target-r41-*/
+target-r41-*/**
+
+# W17 6 worker per-worker build dir 兜底 (per 2026-09-05 13:07 JST W17 派工)
+target-r17-*/
+target-r17-*/**
+target-r22-*/
+target-r22-*/**
+target-r34-*/
+target-r34-*/**
+
+# W2 login/rank/conn_login/recruit/group_control/activity 6 module per-worker build dir (W2 派生)
+target-r8-check/
+target-r8-check/**
+
+# 2026-09-10 7:30 JST 配 rgs-grpc-bridge 独立 build dir (per L11 per-worker CARGO_TARGET_DIR 派生)
+target-bridge/
+target-bridge/**
+
+# Worker 临时脚手架目录(per 2026-08-26 清理决议)
+# 内容: WT 清理 / DTL-036 v0.2 patch 等一次性 Python 脚本
+# 任务执行后脚手架即失效,不入 git 也不归档(参考 .run-logs/ / .git-trash/ 治理先例)
+.worker-tmp/
+
+# commit 模板临时目录 (per 2026-09-02 16:10 JST L12 派生约束二次发现)
+# 内容: 临时 commit message 文件 (commit-msg.txt 等), commit 落地后即失效
+# 与 .worker-tmp/ 同源, 派生约束 L12 兜底
+.gitmessage-tmp/
+
+# scripts/_scratch/ (per 2026-08-27 16:48 self-review)
+# 其他 session 跑 RGS-INC-002 cross-ref 验证时的临时 Python 脚本 + 临时输出
+# 15 个文件 622KB,跑完即失效,不入 git 也不归档
+scripts/_scratch/
+
+# test-evidence (per 2026-08-28 ut 实施批次,test-evidence.ps1 输出)
+# 内容:cargo test / cargo example / e2e-smoke 留档 log + manifest.json
+# 不入 git (DDD Review 阶段需查档时手动从本机 / CI 复跑生成)
+docs/00-基准与治理/.test-evidence/*/cargo-*.log
+docs/00-基准与治理/.test-evidence/*/e2e-smoke.log
+docs/00-基准与治理/.test-evidence/*/manifest.json
+
+# audit-*.js (per 2026-08-28 ut-vs-dtl 核对批次)
+# 临时 Node.js 审计脚本,跑完即失效
+audit-*.js
+
+# _archive/ 文档归档区 (per 2026-09-02 11:00 JST B4 派生约束)
+# 跟踪 doc 冻结归档 + 旧版 test-evidence 批量归档入仓,
+# docs/_archive/<doc>/README.md 必须入 git, 其他文件保持原样
+# 例外: 任何 .log / .tmp / 0 字节文件在 _archive/ 下仍按 L12 派生约束禁入
+# (此规则不显式 deny _archive/, 由 L12 + pre-commit hook 兜底)
+
+# node_modules (per 2026-08-28 audit 引入 glob 包)
+node_modules/
+package-lock.json
+
+# certs/ (per L-CAND-006 例外路径 9/3 08:39 JST commit 932ab3c)
+# k8s secret 导出目录, cert 内容永不入 commit
+# 第 1 层防御: gitignore 排除 (certs/* 文件白名单只放过 MANIFEST.toml)
+# 第 2 层防御: scripts/pre-commit-tmp-check.ps1 (per 9/3 07:31 JST 拍板)
+# 配套: docs/14-项目治理/L-CAND-006-EXCEPTION-PATH-2026-09-03_v0.1.md
+certs/*
+!certs/MANIFEST.toml
+!certs/MANIFEST.example.toml
+certs/.*  # 隐藏文件也排除
+
+# W22-W25 worker 错写路径遗留 (per 9/6 18:08 JST session reconnect)
+/.worktrees/
+/docs/00-*/*handoff*
+
+# 宽泛 per-worker cargo build dir 兜底 (per 9/7 13:30 JST 派生约束)
+# 覆盖 target-w2/ w3/ w23-w30/ 全部, 派工结束必须清理,
+# .gitignore 兜底防未清理污染 git status
+target-w*/
+target-w*/**
+
+# 根目录 Cargo.lock (per 9/7 13:30 JST)
+# 跟 workspace Cargo.lock 重复, 兜底防未清理污染 git status
+/Cargo.lock
+
+
+# Local log dumps from gh run view / cargo test stdout (per 2026-09-26 ULYS-237 v0.6 收尾)
+# Per .gitignore! L12 派生约束: _archive/ 仍按既定规则禁入,本规则只屏蔽根目录 working 流日志
+*.log

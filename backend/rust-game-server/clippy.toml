@@ -1,0 +1,4 @@
+# clippy 配置
+# 53.4 result_large_err：sqlx::Error + anyhow::Error + tonic::Status
+# 三个大类型组合 Result > 256 字节；54.4 接受；55.x 优化 error.rs
+large-error-ignored = ["Database", "Internal", "Transport", "Error"]

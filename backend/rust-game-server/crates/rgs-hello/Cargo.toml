@@ -1,0 +1,15 @@
+[package]
+name = "rgs-hello"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Hello world binary scaffold (per WBS v0.3 §2A.5 WF-1-53.14 / rgs-auto-merge SMOKE placeholder)"
+
+[dependencies]
+
+[dev-dependencies]
+# rgs-hello UT + IT 黑盒测试 (per 9/1 14:15 JST 派工 w8-pt-arc-certgen-hello)
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"

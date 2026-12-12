@@ -1,0 +1,30 @@
+[package]
+name = "function-plane"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Function Plane mock (per RGS-INC-001 v0.2 §8/§9/§15)"
+
+[dependencies]
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+wasmtime = { workspace = true }
+# 2026-09-05 启用：coc.policy params_hash + module_hash (per RGS-INC-001 v0.3 §X.2 / §X.4 / §X.6 护栏 7 决策可重放)
+# 沿用 admin-service §55.13 升级模式（FNV-1a → SHA-256）
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+wat = { workspace = true }
+# proptest: registry 字符串不变式 / parse_version_tuple 不变式 (per DTL-038 §4.3 FR-001)
+proptest = "1"

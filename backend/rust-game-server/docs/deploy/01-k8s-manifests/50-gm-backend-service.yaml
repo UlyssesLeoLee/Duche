@@ -1,0 +1,192 @@
+# gm-backend APIGW(8 域第 8 域 / GM 后台)
+# 部署形态:per RGS-BAS-003 §2.1 / 53 部署架构 / Ulysses 2026-08-27 12:43 JST 明确指令
+# "GM 后台的服务器也应该是一个微服务的形式"
+#
+# ULYS-111 (2026-09-20 JST) 部署形态:
+# ghcr.io/ulyssesleolee/rustgameserver:0.1.0-cc13 镜像不含 gm-backend binary,
+# 用本地 build 的 0.1.0-gm-backend-locally 镜像(基于 cc13 + 新增 /app/bin/gm-backend layer)
+# 该镜像已 import 到 k3s ctr (per ULYS-111 修复步骤,build 脚本: ~/work/build_gm_img.py)
+#
+# Ports(per RGS-ARC-005):
+# - 8443 HTTPS(APIGW 入口,GM 浏览器/admin-web 客户端)
+# - 8081 HTTP(k8s liveness/readiness,/healthz,/readyz)
+# - 9464 metrics(Prometheus scrape)
+#
+# RBAC:NetworkPolicy 默认只允许 ingress 8443 from 任意(对外),
+#       egress 限制到 admin-service:50055(mTLS 调 AdminService gRPC)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gm-backend
+  namespace: rust-game-server
+  labels:
+    app.kubernetes.io/name: gm-backend
+    app.kubernetes.io/component: gm-apigw
+    app.kubernetes.io/part-of: rust-game-server
+    app.kubernetes.io/version: 0.1.0
+    rust-game-server.io/role: external-api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gm-backend
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gm-backend
+        app.kubernetes.io/component: gm-apigw
+        app.kubernetes.io/part-of: rust-game-server
+        app.kubernetes.io/version: 0.1.0
+        rust-game-server.io/role: external-api-gateway
+    spec:
+      # 复用 rust-game-server 已有 ServiceAccount(per RBAC 模板)
+      serviceAccountName: gm-backend-service-account
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: gm-backend
+        # ULYS-111 (2026-09-20 JST): 本地 build 的 0.1.0-gm-backend-locally 镜像
+        # 基于 cc13 + /app/bin/gm-backend 新 layer,符合 PodSecurity restricted
+        # 镜像 ENTRYPOINT 默认 gm-backend,无需 command override
+        image: ghcr.io/ulyssesleolee/rustgameserver:0.1.0-gm-backend-locally
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: RUST_LOG
+          value: "info,gm-backend=debug"
+        - name: GM_HTTP_ADDR
+          value: "0.0.0.0:8443"
+        - name: GM_HEALTH_ADDR
+          value: "0.0.0.0:8081"
+        - name: ADMIN_GRPC_ENDPOINT
+          value: "http://admin-service:50055"
+        - name: RGS_DOMAIN
+          value: "gm-backend"
+        - name: RGS_TLS_DIR
+          value: "/etc/rgs/certs"
+        - name: RGS_ALLOW_INSECURE_GRPC
+          value: "0"
+        - name: OTEL_SERVICE_NAME
+          value: "gm-backend"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://otel-collector:4317"
+        ports:
+        - name: https
+          containerPort: 8443
+          protocol: TCP
+        - name: health
+          containerPort: 8081
+          protocol: TCP
+        - name: metrics
+          containerPort: 9464
+          protocol: TCP
+        # 探针:HTTP /healthz /readyz(8081,k8s exec 不需要 grpc_health_probe)
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: health
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 2
+          # ULYS-188 (2026-09-22 JST): 3 → 10 同步 live `kubectl patch` 值
+          # 原始 3 在 SandboxChanged 风暴收敛前会触发 crash-loop-kill,
+          # 10 容忍 10 次连续失败(50s readiness / 150s liveness 窗口),
+          # 给 cni0 / SandboxChanged 恢复留缓冲
+          failureThreshold: 10
+        livenessProbe:
+          httpGet:
+            path: /readyz
+            port: health
+          initialDelaySeconds: 15
+          periodSeconds: 15
+          timeoutSeconds: 3
+          # ULYS-188 (2026-09-22 JST): 3 → 10 同步 live `kubectl patch` 值
+          # 同上 readinessProbe 说明
+          failureThreshold: 10
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: rgs-tls
+          mountPath: /etc/rgs/certs
+          readOnly: true
+      volumes:
+      - name: tmp
+        # 8Mi 内存 tmpfs (per gm-backend actix-web runtime tmp)
+        emptyDir:
+          sizeLimit: 8Mi
+          medium: Memory
+      - name: rgs-tls
+        # 挂 rgs-secret-ca (per 5 域 pattern) 让 RGS_TLS_DIR=/etc/rgs/certs 非空
+        # 满足 55.26 fail-closed mTLS 检查 (gm-backend 是 HTTP 入口,不需要 client cert)
+        projected:
+          sources:
+            - secret:
+                name: rgs-secret-ca
+                items:
+                  - key: ca.pem
+                    path: ca.pem
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: gm-backend
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gm-backend
+  namespace: rust-game-server
+  labels:
+    app.kubernetes.io/name: gm-backend
+    app.kubernetes.io/component: gm-apigw
+    app.kubernetes.io/part-of: rust-game-server
+spec:
+  selector:
+    app.kubernetes.io/name: gm-backend
+  ports:
+  - name: https
+    port: 8443
+    targetPort: 8443
+    protocol: TCP
+  - name: health
+    port: 8081
+    targetPort: 8081
+    protocol: TCP
+  - name: metrics
+    port: 9464
+    targetPort: 9464
+    protocol: TCP
+  type: ClusterIP
+---
+# ServiceAccount(若 RBAC 模板不允许自动 SA,则显式声明)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gm-backend-service-account
+  namespace: rust-game-server
+  labels:
+    app.kubernetes.io/name: gm-backend
+    app.kubernetes.io/part-of: rust-game-server

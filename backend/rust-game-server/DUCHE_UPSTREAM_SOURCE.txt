@@ -1,0 +1,6 @@
+repository=https://github.com/UlyssesLeoLee/RustGameServer
+ref=agent/nim3/ulys-268
+commit=78146495c160cb61abb81e3e70814f2ffe59f7bc
+snapshot_path=backend/rust-game-server
+agent_guidance=RustGameServer@73612339d842236d47ce6a530d232b9b0406d2b5:AGENTS.md
+excluded=.git,target,node_modules,.env,.audit-reports,.autopilot,.worktrees,_multica_task_workspace,logs,graphify-out,docs-parallel,k3s-deploy/bin,*.exe,root scratch reports

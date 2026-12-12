@@ -1,0 +1,10 @@
+{
+  "globs": [
+    "docs/**/*.md",
+    "#docs/_archive/**",
+    "#docs/**/.test-evidence/**",
+    "#docs/**/.history-rewrite-*/**",
+    "#docs/deploy/**",
+    "#docs/superpowers/plans/**"
+  ]
+}
