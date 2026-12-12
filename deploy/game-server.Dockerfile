@@ -1,5 +1,5 @@
 FROM rust:1.98-bookworm AS builder
-RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY . .
 RUN cargo build --release -p nemesis-server --bin ice-server
