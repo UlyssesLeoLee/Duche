@@ -7,6 +7,7 @@ on:
       - 'server/**'
       - 'client/**'
       - 'web/**'
+      - 'backend/**'
       - 'deploy/**'
       - 'infra/**'
       - 'scripts/**'
@@ -34,6 +35,43 @@ jobs:
         run: cargo test -p nemesis-core
       - name: Test and build authoritative server
         run: cargo test -p nemesis-server && cargo build --release -p nemesis-server --bin ice-server
+
+  rgs-snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate imported RustGameServer workspace boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f backend/rust-game-server/Cargo.toml ]; then
+            echo "No RustGameServer snapshot on this ref; nothing to validate."
+            exit 0
+          fi
+          test -f backend/rust-game-server/DUCHE_UPSTREAM_SOURCE.txt
+          test -f backend/rust-game-server/LICENSE
+          test -f backend/rust-game-server/COMMERCIAL-LICENSE.md
+          cargo metadata --manifest-path backend/rust-game-server/Cargo.toml --no-deps --format-version 1 > /tmp/rgs-metadata.json
+          cargo metadata --no-deps --format-version 1 > /tmp/duche-metadata.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rgs = json.loads(Path("/tmp/rgs-metadata.json").read_text())
+          duche = json.loads(Path("/tmp/duche-metadata.json").read_text())
+          rgs_names = {package["name"] for package in rgs["packages"]}
+          duche_names = {package["name"] for package in duche["packages"]}
+          expected = {"player-service", "match-service", "battle-service", "replay-service"}
+          missing = sorted(expected - rgs_names)
+          leaked = sorted(expected & duche_names)
+          if missing:
+              raise SystemExit(f"RGS workspace missing expected service packages: {missing}")
+          if leaked:
+              raise SystemExit(f"RGS services leaked into the root Duche workspace: {leaked}")
+          print(f"Validated {len(rgs_names)} RGS workspace packages; root Duche workspace remains isolated.")
+          PY
+
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -56,6 +94,7 @@ jobs:
           DUCHE_JOIN_TICKET_SECRET: ci-only-change-this-to-another-32-character-secret
           DUCHE_RESULT_WEBHOOK_SECRET: ci-only-change-this-to-a-third-32-character-secret
         run: npm run build
+
   container:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -63,6 +102,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build Agones game-server container
         run: docker build -f deploy/game-server.Dockerfile -t duche-game-server:ci .
+
   local-stack:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
