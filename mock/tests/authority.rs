@@ -23,7 +23,7 @@ impl Player{
  fn join(addr:&str,room:Option<u64>,resume:Option<String>)->Self{
   let mut socket=TcpStream::connect(addr).unwrap();socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
   let mut reader=BufReader::new(socket.try_clone().unwrap());
-  write_frame(&mut socket,&Request::Join{version:VERSION,role:Role::Ares,room,resume,account:None,ranked:false}).unwrap();
+  write_frame(&mut socket,&Request::Join{version:VERSION,role:Role::Ares,room,resume,account:None,ranked:false,ticket:None}).unwrap();
   let r:Reply=serde_json::from_slice(&read_frame(&mut reader,MAX_REPLY).unwrap().unwrap()).unwrap();
   match r{Reply::Joined{room,slot,token,..}=>Self{socket,reader,room,slot,token,seq:0},_=>panic!("join failed")}
  }
