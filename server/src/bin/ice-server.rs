@@ -44,7 +44,7 @@ fn verify_join_ticket(ticket:&str)->io::Result<JoinTicketClaims>{
  Ok(claims)
 }
 fn notify_match_started(match_id:String){
- let (Some(url),Some(secret))=(std::env::var("DUCHE_RESULT_WEBHOOK_URL").ok(),std::env::var("DUCHE_RESULT_WEBHOOK_SECRET").ok())else{return;};
+ let (Some(url),Some(secret))=(std::env::var("DUCHE_MATCH_STARTED_WEBHOOK_URL").ok(),std::env::var("DUCHE_RESULT_WEBHOOK_SECRET").ok())else{return;};
  let body=serde_json::json!({"match_id":match_id}).to_string();
  let mut mac=Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key size");mac.update(body.as_bytes());
  let signature=mac.finalize().into_bytes().iter().map(|b|format!("{b:02x}")).collect::<String>();

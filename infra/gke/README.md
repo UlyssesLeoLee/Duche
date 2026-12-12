@@ -13,7 +13,7 @@ Duche uses one Agones GameServer allocation per 5v5 match. The game-server binar
 ## Bootstrap
 
 1. Install gcloud, Docker Buildx, kubectl and Helm. Authenticate with a GCP project that can create GKE, Artifact Registry, firewall rules and LoadBalancer services.
-2. Set PROJECT_ID, REGION=asia-northeast1, CLUSTER_NAME=duche-agones, DUCHE_JOIN_TICKET_SECRET, DUCHE_RESULT_WEBHOOK_SECRET and DUCHE_RESULT_WEBHOOK_URL in PowerShell.
+2. Set PROJECT_ID, REGION=asia-northeast1, CLUSTER_NAME=duche-agones, DUCHE_JOIN_TICKET_SECRET, DUCHE_RESULT_WEBHOOK_SECRET, DUCHE_RESULT_WEBHOOK_URL and DUCHE_MATCH_STARTED_WEBHOOK_URL in PowerShell.
 3. Run scripts/deploy-gke.ps1. It creates a GKE Standard cluster if absent, opens the Agones dynamic TCP port range, installs Agones 1.62.0, builds/pushes the Rust game-server image, creates the Kubernetes secrets and applies the Fleet and FleetAutoscaler.
 4. Wait for allocator service external IP and ready GameServers: kubectl get gameservers -n duche-prod; kubectl get svc agones-allocator -n agones-system.
 5. Run scripts/export-agones-secrets.ps1. Copy the generated client certificate, private key and allocator CA into the Vercel environment variables. The client certificate is mTLS-authorized; do not commit the generated files.

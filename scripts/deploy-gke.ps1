@@ -6,7 +6,7 @@ $Region = if ($env:REGION) { $env:REGION } else { "asia-northeast1" }
 $Cluster = if ($env:CLUSTER_NAME) { $env:CLUSTER_NAME } else { "duche-agones" }
 $Repository = if ($env:ARTIFACT_REPOSITORY) { $env:ARTIFACT_REPOSITORY } else { "duche" }
 if (-not $Project) { throw "Set PROJECT_ID first" }
-foreach ($name in @("DUCHE_JOIN_TICKET_SECRET", "DUCHE_RESULT_WEBHOOK_SECRET", "DUCHE_RESULT_WEBHOOK_URL")) { if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set $name first" } }
+foreach ($name in @("DUCHE_JOIN_TICKET_SECRET", "DUCHE_RESULT_WEBHOOK_SECRET", "DUCHE_RESULT_WEBHOOK_URL", "DUCHE_MATCH_STARTED_WEBHOOK_URL")) { if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set $name first" } }
 gcloud config set project $Project | Out-Null
 gcloud services enable container.googleapis.com artifactregistry.googleapis.com
  gcloud artifacts repositories describe $Repository --location $Region *> $null
@@ -31,7 +31,7 @@ $AllocatorIp = kubectl get service agones-allocator -n agones-system -o jsonpath
 helm upgrade --install agones agones/agones --namespace agones-system --version 1.62.0 --set agones.allocator.service.loadBalancerIP=$AllocatorIp --wait
 kubectl rollout status deployment/agones-allocator -n agones-system --timeout=300s
 kubectl apply -f infra/gke/agones/namespace.yaml
-kubectl create secret generic duche-game-secrets -n duche-prod --from-literal=join-ticket-secret=$env:DUCHE_JOIN_TICKET_SECRET --from-literal=result-webhook-secret=$env:DUCHE_RESULT_WEBHOOK_SECRET --from-literal=result-webhook-url=$env:DUCHE_RESULT_WEBHOOK_URL --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic duche-game-secrets -n duche-prod --from-literal=join-ticket-secret=$env:DUCHE_JOIN_TICKET_SECRET --from-literal=result-webhook-secret=$env:DUCHE_RESULT_WEBHOOK_SECRET --from-literal=result-webhook-url=$env:DUCHE_RESULT_WEBHOOK_URL --from-literal=match-started-webhook-url=$env:DUCHE_MATCH_STARTED_WEBHOOK_URL --dry-run=client -o yaml | kubectl apply -f -
 $Image = "$Region-docker.pkg.dev/$Project/$Repository/duche-game-server:latest"
 gcloud auth configure-docker "$Region-docker.pkg.dev" --quiet
 docker buildx build --platform linux/amd64 -f deploy/game-server.Dockerfile -t $Image --push .
