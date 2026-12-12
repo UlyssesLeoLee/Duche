@@ -39,7 +39,7 @@ You also need:
 
 The upstream repository is public: https://github.com/UlyssesLeoLee/RustGameServer
 
-On the Duche `cloud-gke-agones-vercel` branch:
+On the Duche `dev` integration branch:
 
 1. Open GitHub Actions.
 2. Select **Import RustGameServer backend snapshot**.
