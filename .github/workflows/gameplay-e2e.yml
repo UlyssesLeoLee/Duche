@@ -13,11 +13,13 @@ concurrency:
 jobs:
   gameplay-e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install protobuf compiler for Agones SDK
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler libprotobuf-dev
       - name: Production authority, independent Mock and seeded gameplay E2E
         shell: bash
         run: |

@@ -74,7 +74,7 @@ fn session(mut socket:TcpStream,lobby:Shared)->io::Result<()>{
  socket.set_nodelay(true)?;socket.set_read_timeout(Some(Duration::from_secs(5)))?;socket.set_write_timeout(Some(Duration::from_secs(5)))?;
  let mut reader=BufReader::new(socket.try_clone()?);let Some(frame)=read_frame(&mut reader,MAX_REQUEST)?else{return Ok(())};
  let Ok(Request::Join{version,role,room,resume,account,ranked,ticket})=serde_json::from_slice(&frame)else{return error(&mut socket,"expected Join")};if version!=VERSION{return error(&mut socket,"protocol version mismatch");}
- let claims=match ticket.as_deref(){Some(value)=>match verify_join_ticket(value){Ok(claims)=>Some(claims),Err(error)=>return error(&mut socket,&error.to_string())},None if std::env::var("DUCHE_REQUIRE_JOIN_TICKET").as_deref()==Ok("1")=>return error(&mut socket,"join ticket required"),None=>None};
+ let claims=match ticket.as_deref(){Some(value)=>match verify_join_ticket(value){Ok(claims)=>Some(claims),Err(err)=>return error(&mut socket,&err.to_string())},None if std::env::var("DUCHE_REQUIRE_JOIN_TICKET").as_deref()==Ok("1")=>return error(&mut socket,"join ticket required"),None=>None};
  let account=claims.as_ref().map(|claims|claims.account_token.clone()).or(account);let match_id=claims.as_ref().map(|claims|claims.match_id.clone());let preferred_slot=claims.as_ref().map(|claims|claims.slot);let ranked=claims.as_ref().map(|claims|claims.ranked).unwrap_or(ranked);
  let joined=join(&mut lobby.lock().unwrap(),role,room,resume,account,ranked,match_id,preferred_slot);let(id,slot,generation,token,account,rating,ranked)=match joined{Ok(j)=>j,Err(e)=>return error(&mut socket,&e.to_string())};
  let outcome=(||->io::Result<()>{write_frame(&mut socket,&Reply::Joined{room:id,slot,token,account,rating,ranked})?;loop{
