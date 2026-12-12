@@ -34,4 +34,4 @@ Start PostgreSQL separately, copy web/.env.example to web/.env.local, apply web/
 
 ## Local versus cloud settings
 
-Local mode sets DUCHE_LOCAL_GAME_SERVER_ENDPOINT and disables ticket enforcement. The Agones SDK local sidecar is still enabled, so Ready and health lifecycle are exercised. Production sets DUCHE_REQUIRE_JOIN_TICKET=1 and DUCHE_CLOUD_ACCOUNT_MODE=1, and Vercel signs the ticket used by the game server. Never reuse local development secrets in cloud environments.
+Local mode enables a development-only fake Agones allocator, but retains the real PostgreSQL 10-player queue, short-lived signed join tickets and Rust ticket verification. The Agones SDK local sidecar is enabled so Ready and health lifecycle are exercised. Production replaces the fake allocator with the mTLS Agones Allocator; both local and cloud game servers require signed join tickets. Never reuse local development secrets in cloud environments.
