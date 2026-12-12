@@ -57,6 +57,7 @@ export async function POST(request: Request) {
   const client = await db.connect();
   let selected: QueuePlayer[] = [];
   let matchId: string | null = null;
+  let matchRanked = ranked;
   try {
     await client.query("BEGIN");
     await client.query(
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
       return Response.json({ status: "queued", queue_position: 1 });
     }
     const anchor = anchorResult.rows[0] as QueuePlayer;
+    matchRanked = anchor.ranked;
     const waitedMs = Math.max(0, Date.now() - new Date(anchor.created_at).getTime());
     const ratingTolerance = Math.min(600, 250 + Math.floor(waitedMs / 10_000) * 50);
     const others = await client.query(
@@ -118,6 +120,6 @@ export async function POST(request: Request) {
   await db.query("DELETE FROM match_queue WHERE player_id = ANY($1::uuid[])", [selected.map((p) => p.player_id)]);
   const slot = slotsForPlayer(session.playerId, selected);
   if (slot < 0) return Response.json({ status: "queued" });
-  const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId, slot, ranked: anchor.ranked });
+  const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId, slot, ranked: matchRanked });
   return Response.json({ status: "ready", match_id: matchId, address: allocation.address, port: allocation.port, join_ticket: ticket });
 }
