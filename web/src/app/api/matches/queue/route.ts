@@ -37,7 +37,9 @@ export async function POST(request: Request) {
   const mode = input.mode ?? "ice_breakout_5v5";
   const region = input.region ?? process.env.DUCHE_DEFAULT_REGION ?? "asia-northeast1";
   const ranked = input.ranked ?? true;
+  if (typeof ranked !== "boolean") return Response.json({ error: "ranked must be boolean" }, { status: 400 });
   if (mode !== "ice_breakout_5v5") return Response.json({ error: "unsupported mode" }, { status: 400 });
+  if (region !== "asia-northeast1") return Response.json({ error: "region is not enabled yet" }, { status: 400 });
 
   const local = localEndpoint();
   if (local) return Response.json({
@@ -63,7 +65,7 @@ export async function POST(request: Request) {
     await client.query(
       `INSERT INTO match_queue (player_id, mode, region, rating, status, ranked)
        VALUES ($1, $2, $3, COALESCE((SELECT rating FROM players WHERE id = $1), 1000), 'queued', $4)
-       ON CONFLICT (player_id) DO UPDATE SET mode = EXCLUDED.mode, region = EXCLUDED.region, status = 'queued', ranked = EXCLUDED.ranked, created_at = NOW()`,
+       ON CONFLICT (player_id) DO UPDATE SET mode = EXCLUDED.mode, region = EXCLUDED.region, status = 'queued', ranked = EXCLUDED.ranked, created_at = CASE WHEN (match_queue.mode, match_queue.region, match_queue.ranked) IS DISTINCT FROM (EXCLUDED.mode, EXCLUDED.region, EXCLUDED.ranked) THEN NOW() ELSE match_queue.created_at END`,
       [session.playerId, mode, region, ranked]);
     const anchorResult = await client.query(
       `SELECT q.player_id, p.account_hash, p.rating, q.ranked, q.created_at
