@@ -87,6 +87,7 @@ jobs:
           done
           docker compose -f docker-compose.local.yml logs game-server 2>&1 | grep -q AGONES_READY
           node scripts/test-cloud-stack.mjs
+          node scripts/test-ten-player-soak.mjs
           docker compose -f docker-compose.local.yml logs game-server agones-sdk
 
   windows-client:
