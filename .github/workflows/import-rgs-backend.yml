@@ -1,8 +1,5 @@
 name: Import RustGameServer backend snapshot
 on:
-  push:
-    branches: [cloud-gke-agones-vercel]
-    paths: [.github/workflows/import-rgs-backend.yml]
   workflow_dispatch:
     inputs:
       source_ref:
@@ -21,13 +18,28 @@ jobs:
           ref: cloud-gke-agones-vercel
           fetch-depth: 0
           token: ${{ github.token }}
+      - name: Check private-repository access token
+        id: access
+        env:
+          RGS_TOKEN: ${{ secrets.RUSTGAMESERVER_TOKEN }}
+        shell: bash
+        run: |
+          if [ -n "$RGS_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::RustGameServer is private. Add the RUSTGAMESERVER_TOKEN repository secret with read access to RustGameServer, then rerun this workflow."
+          fi
       - uses: actions/checkout@v5
+        if: steps.access.outputs.available == 'true'
         with:
           repository: UlyssesLeoLee/RustGameServer
           ref: ${{ inputs.source_ref || 'agent/nim3/ulys-268' }}
           path: .tmp-rust-game-server
           fetch-depth: 1
+          token: ${{ secrets.RUSTGAMESERVER_TOKEN }}
       - name: Import complete RustGameServer workspace
+        if: steps.access.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -37,7 +49,7 @@ jobs:
           fi
           source_sha=$(git -C .tmp-rust-game-server rev-parse HEAD)
           mkdir -p backend/rust-game-server
-          rsync -a --delete --exclude='.git' --exclude='target' --exclude='node_modules' --exclude='.env' .tmp-rust-game-server/ backend/rust-game-server/
+          rsync -a --delete --exclude='.git' --exclude='target' --exclude='node_modules' --exclude='.env' --exclude='.autopilot' --exclude='.audit-reports' .tmp-rust-game-server/ backend/rust-game-server/
           printf 'repository=https://github.com/UlyssesLeoLee/RustGameServer\nref=%s\ncommit=%s\n' '${{ inputs.source_ref || 'agent/nim3/ulys-268' }}' "$source_sha" > backend/rust-game-server/DUCHE_UPSTREAM_SOURCE.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -45,5 +57,9 @@ jobs:
           git commit -m "chore(backend): import RustGameServer workspace snapshot"
           cargo metadata --manifest-path backend/rust-game-server/Cargo.toml --no-deps --format-version 1 > /dev/null
           git push origin HEAD:cloud-gke-agones-vercel
+      - name: Explain skipped private import
+        if: steps.access.outputs.available != 'true'
+        run: echo "No files were copied. Add RUSTGAMESERVER_TOKEN and rerun Import RustGameServer backend snapshot."
       - name: Verify imported nested workspace
+        if: steps.access.outputs.available == 'true'
         run: test -f backend/rust-game-server/Cargo.toml && test -f backend/rust-game-server/Cargo.lock

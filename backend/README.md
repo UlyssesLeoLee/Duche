@@ -1,9 +1,13 @@
 # Integrated RustGameServer backend
 
-The full RustGameServer source is imported into this directory as a source snapshot from UlyssesLeoLee/RustGameServer, branch agent/nim3/ulys-268. It is part of this repository; it is not a Git submodule and Duche has no runtime dependency on the upstream repository.
+RustGameServer is a private repository. The Duche branch includes a one-click snapshot import workflow, but GitHub Actions cannot read the private source with Duche's default GITHUB_TOKEN.
 
-The imported code retains its original Cargo workspace at backend/rust-game-server/Cargo.toml. Keeping it as a nested workspace is intentional: it preserves RustGameServer's original workspace dependency graph, service build scripts, protobuf generation, migrations and edition settings while the Duche root workspace remains focused on the Bevy client and real-time match authority.
+To import the complete source tree:
+1. Create a fine-grained GitHub PAT with read-only Contents access to UlyssesLeoLee/RustGameServer.
+2. Add it in Duche repository Settings -> Secrets and variables -> Actions as RUSTGAMESERVER_TOKEN.
+3. Run Actions -> Import RustGameServer backend snapshot -> Run workflow. Default source branch: agent/nim3/ulys-268.
+4. Verify backend/rust-game-server/DUCHE_UPSTREAM_SOURCE.txt records the exact source commit.
 
-The import workflow records the exact upstream commit in DUCHE_UPSTREAM_SOURCE.txt. Use scripts/sync-rgs-backend.ps1 to refresh the snapshot after reviewing upstream changes. Do not flatten or delete the original service crates during the first integration pass.
+The import is a source snapshot inside this repository, not a Git submodule or runtime dependency. It preserves the original nested Cargo workspace at backend/rust-game-server/Cargo.toml. Keeping it nested avoids silently changing the original dependency graph, edition settings, protobuf generation, migrations and service build scripts.
 
 The current Duche cloud control plane provides the 5v5 queue, Agones allocation, join-ticket and result-webhook boundary. The RGS player/match/battle/replay services are preserved in-tree for adapter migration; do not claim that every legacy gRPC service has already been wired to Vercel until its persistence, authentication and E2E contracts have been migrated and tested.

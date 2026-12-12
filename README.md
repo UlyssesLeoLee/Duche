@@ -23,4 +23,4 @@ Ordered equipment supports emergent chains: Primer amplification, Relay range/ca
 
 The cloud stack is maintained on the `cloud-gke-agones-vercel` development branch. The Rust authority runs one match per Agones GameServer on GKE; Vercel hosts the stateless control plane, matchmaking, signed join tickets and leaderboard APIs. Start the complete local stack with `scripts/dev.ps1`; details are in [docs/architecture/DUCHE_CLOUD_ARCHITECTURE.md](docs/architecture/DUCHE_CLOUD_ARCHITECTURE.md), [docs/architecture/LOCAL_DEVELOPMENT.md](docs/architecture/LOCAL_DEVELOPMENT.md), [infra/gke/README.md](infra/gke/README.md) and [web/README.md](web/README.md).
 
-The RustGameServer source is imported into `backend/rust-game-server` as a nested Cargo workspace to preserve its existing service graph. It is versioned inside this repository and can be refreshed with `scripts/sync-rgs-backend.ps1`.
+RustGameServer is private; add the RUSTGAMESERVER_TOKEN Actions secret and run the Import RustGameServer backend snapshot workflow to copy its source into `backend/rust-game-server`. The nested Cargo workspace preserves its existing service graph.
