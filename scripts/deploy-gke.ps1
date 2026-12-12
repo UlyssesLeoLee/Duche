@@ -34,7 +34,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 gcloud container clusters describe $Cluster --region $Region *> $null
 if ($LASTEXITCODE -ne 0) {
-  gcloud container clusters create $Cluster --region $Region --release-channel regular --machine-type e2-standard-4 --num-nodes 1 --enable-ip-alias --enable-autoscaling --total-min-nodes 1 --total-max-nodes 6 --workload-pool="$Project.svc.id.goog" --enable-shielded-nodes --enable-autorepair --enable-autoupgrade
+  gcloud container clusters create $Cluster --region $Region --release-channel regular --machine-type e2-standard-4 --num-nodes 1 --enable-ip-alias --enable-autoscaling --total-min-nodes 1 --total-max-nodes 6 --tags duche-game-server --workload-pool="$Project.svc.id.goog" --enable-shielded-nodes --enable-autorepair --enable-autoupgrade
   if ($LASTEXITCODE -ne 0) { throw "GKE cluster creation failed" }
 }
 

@@ -36,6 +36,6 @@ export default function Home() {
     </section>
     {command && <section className="command"><div className="panel-kicker">CLIENT LAUNCH COMMAND</div><code>{command}</code><button onClick={() => navigator.clipboard.writeText(command)}>Copy command</button></section>}
     <section className="result"><div className="panel-kicker">LIVE RESPONSE</div><pre>{JSON.stringify(result ?? { message: "Run a service check or create a local session." }, null, 2)}</pre></section>
-    <footer>DUCHE / RUST AUTHORITY · LOCAL MODE DOES NOT REQUIRE GKE OR VERCEL CREDENTIALS</footer>
+    <footer>DUCHE / RUST AUTHORITY · LOCAL MODE DOES NOT REQUIRE GKE OR VERCEL CREDENTIALS · <a href="/admin">OPERATIONS CONSOLE</a></footer>
   </main>;
 }

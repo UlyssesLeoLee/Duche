@@ -80,7 +80,7 @@ const input = {
   swap: null, forge: null, fuse: null, choice: null
 };
 
-async function sample(client) {
+async function sample(client, requireStarted = true) {
   client.seq += 1;
   const started = performance.now();
   client.socket.write(JSON.stringify({ Input: { seq: client.seq, input } }) + "\n");
@@ -90,7 +90,7 @@ async function sample(client) {
   if (!snapshot || snapshot.ack !== client.seq || snapshot.world?.cars?.length !== 10) {
     throw new Error("invalid authoritative snapshot: " + JSON.stringify(reply).slice(0, 500));
   }
-  if (snapshot.humans !== 10 || !snapshot.started) {
+  if (snapshot.humans !== 10 || (requireStarted && !snapshot.started)) {
     throw new Error("expected a live 10-human match, received humans=" + snapshot.humans + ", started=" + snapshot.started);
   }
   const tick = snapshot.world.tick;
@@ -139,7 +139,7 @@ try {
 
   let ready = false;
   for (let attempt = 0; attempt < 30 && !ready; attempt++) {
-    const snapshots = await Promise.all(clients.map(sample));
+    const snapshots = await Promise.all(clients.map((client) => sample(client, false)));
     ready = snapshots.every((s) => s.tick > 0);
     if (!ready) await delay(35);
   }
