@@ -1,7 +1,7 @@
 name: Bevy 0.20 build and real render
 on:
   push:
-    branches: [bevy-0.20, agent-bridge-server-authority, main]
+    branches: [bevy-0.20, agent-bridge-server-authority, cloud-gke-agones-vercel, dev, main]
   workflow_dispatch:
 permissions:
   contents: read
