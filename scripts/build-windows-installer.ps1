@@ -26,7 +26,7 @@ if (!(Test-Path $compiler)) {
 if (!(Test-Path $compiler)) { throw 'ISCC not found' }
 & $compiler "/DStageDir=$stage" "/DOutDir=$out" (Join-Path $root 'packaging\windows\duche.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
-$setup = Join-Path $out 'Duche-0.3.0-preview.1-Windows-x64-Setup.exe'
+$setup = Join-Path $out 'Duche-0.3.0-preview.2-Windows-x64-Setup.exe'
 if (!(Test-Path $setup)) { throw 'Installer not generated' }
 # Exercise the actual installer and installed binaries, not a staging-folder substitute.
 $tmpRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
@@ -60,7 +60,7 @@ try {
   if (Test-Path (Join-Path $testDir 'Duche.exe')) { throw 'Uninstall left executable' }
 }
 # Exact revision, build scripts and resolved Cargo lock for source availability.
-$source = Join-Path $out 'Duche-0.3.0-preview.1-source.zip'
+$source = Join-Path $out 'Duche-0.3.0-preview.2-source.zip'
 git archive --format=zip -o $source HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
 Compress-Archive -Path (Join-Path $root 'Cargo.lock') -Update -DestinationPath $source

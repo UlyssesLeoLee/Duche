@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: duche-windows-preview-1
+  group: duche-windows-preview-2
   cancel-in-progress: true
 jobs:
   installer:
@@ -53,9 +53,9 @@ jobs:
           set -euo pipefail
           cd dist
           sha256sum -c SHA256SUMS.txt
-          tag=v0.3.0-preview.1
+          tag=v0.3.0-preview.2
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite an immutable preview."
             exit 1
           fi
-          gh release create "$tag" Duche-0.3.0-preview.1-Windows-x64-Setup.exe Duche-0.3.0-preview.1-source.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Duche 0.3.0 Preview 1 - Windows x64" --prerelease --notes "Native Windows x64 per-user installer. Includes Ice Breakout 5v5, Ice Duel, Traffic Roguelite, local Rust authority, game assets and uninstall support. Native build and silent install/uninstall smoke test required. Unsigned prerelease; actual Windows GPU playtest and commercial quality not yet certified. See SHA256SUMS.txt and the corresponding source archive."
+          gh release create "$tag" Duche-0.3.0-preview.2-Windows-x64-Setup.exe Duche-0.3.0-preview.2-source.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Duche 0.3.0 Preview 2 - Windows x64" --prerelease --notes "Native Windows x64 per-user installer. Includes Ice Breakout 5v5, Ice Duel, Traffic Roguelite, local Rust authority, game assets and uninstall support. Native build and silent install/uninstall smoke test required. Unsigned prerelease; actual Windows GPU playtest and commercial quality not yet certified. See SHA256SUMS.txt and the corresponding source archive."

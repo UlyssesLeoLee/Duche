@@ -1,4 +1,4 @@
-DUCHE / NEMESIS - Windows x64 Preview 0.3.0
+DUCHE / NEMESIS - Windows x64 Preview 0.3.0 / Preview 2
 =============================================
 Start menu:
 - Ice Breakout: local 5v5 with native bots, no API key needed.
