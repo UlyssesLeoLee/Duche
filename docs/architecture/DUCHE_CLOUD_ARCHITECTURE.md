@@ -25,7 +25,7 @@ Vercel is not the real-time simulation host. The match server receives the join 
 
 ## Source integration
 
-RustGameServer is imported into backend/rust-game-server as a Git subtree snapshot, preserving its original Cargo workspace and service boundaries. This avoids silently changing its edition, dependency graph or build scripts. It is physically part of Duche, not a submodule or runtime dependency. scripts/sync-rgs-backend.ps1 updates the snapshot from the selected upstream branch. Duche-specific match authority and Vercel control-plane code remain in the top-level workspace/web project until service adapters are migrated and verified.
+RustGameServer is imported as a public source snapshot under `backend/rust-game-server` from `https://github.com/UlyssesLeoLee/RustGameServer`, ref `agent/nim3/ulys-268`. The exact upstream commit and any agent-guidance overlay are recorded in `backend/rust-game-server/DUCHE_UPSTREAM_SOURCE.txt`. The nested workspace preserves the upstream Rust 2021 toolchain, dependency graph, migrations and service boundaries; the root Duche Cargo workspace explicitly excludes it. Generated worktree/audit state and compiled deployment binaries are omitted, while both upstream license files are retained. The snapshot is not a Git submodule or runtime dependency. The current Agones image still runs Duche's `nemesis-server`; RGS player/match/battle/replay services remain available for deliberate adapter migration and are not represented as live production APIs until identity, persistence, match lifecycle, ticket and result contracts pass end-to-end tests.
 
 ## Local/cloud parity
 
