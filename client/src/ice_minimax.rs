@@ -65,10 +65,10 @@ fn car(c:&nemesis_core::ice::Racer,slot:usize)->Value{
   "position":{"x":c.p.x,"z":c.p.z,"radius":c.p.len()},
   "velocity":{"x":c.v.x,"z":c.v.z,"speed":ice::surface_speed(c.p,c.v),"radial":c.v.dot(c.p.unit())},
   "heading":{"x":c.heading.x,"z":c.heading.z},"hp":c.hp,"energy":c.energy,
-  "shield_ticks":c.shield,"stun_ticks":c.stun,"outside":c.outside,
+  "shield_ticks":c.shield,"stun_ticks":c.stun,"jam_ticks":c.jam_ticks,"outside":c.outside,
   "cooldowns":c.cd,"weapon":c.weapon.name(),"armor":c.armor.name(),
-  "upgrades":c.upgrades,"upgrade_ranks":c.ranks,
-  "equipment":c.deck.slots.iter().map(|s|json!({"card":s.card.name(),"rank":s.rank,"cooldown":s.cd})).collect::<Vec<_>>()
+  "upgrades":c.upgrades,"upgrade_ranks":c.ranks,"drafting":c.drafting,"draft_ticks":c.draft_ticks,"drift_charge":c.drift_charge,"perfect_drifts":c.perfect_drifts,
+  "preferred_range":c.deck.preferred_range(),"active_synergies":c.deck.active_synergies(),"combo_mark":c.deck.mark.map(|(slot,target,until)|json!({"slot":slot,"target":target,"expires_tick":until})),"equipment":c.deck.slots.iter().enumerate().map(|(i,s)|{let spec=c.deck.spec(i);json!({"slot":i,"card":s.card.name(),"rank":s.rank,"cooldown":s.cd,"min_range":spec.map(|x|x.min_range),"max_range":spec.map(|x|x.max_range),"optimal_range":spec.map(|x|x.optimal_range),"damage":spec.map(|x|x.damage),"flight":spec.map(|x|format!("{:?}",x.flight))})}).collect::<Vec<_>>()
  })
 }
 fn observation(w:&World)->Value{
@@ -78,7 +78,7 @@ fn observation(w:&World)->Value{
   return json!({"mode":"ice_breakout_1v1","tick":w.tick,
    "rules":{"win":"be the only active car beyond the safety rim at the end of a physics tick","opponent_can_be_bumped_back_inside":true,"no_kill_win":true,"no_teleport":true},
    "arena":{"bowl_radius":ice::R,"bowl_depth":ice::H,"safe_radius":ice::SAFE,"outer_limit":ice::LIMIT,"ice_is_slippery":true},
-   "self":car(ai,5),"opponent":car(player,0),"available_nearby_crystals":orbs,
+   "self":car(ai,5),"opponent":car(player,0),"projectiles":w.projectiles.iter().map(|p|json!({"team":p.team,"weapon":p.card.name(),"flight":format!("{:?}",p.flight),"position":{"x":p.p.x,"z":p.p.z},"destination":{"x":p.destination.x,"z":p.destination.z},"target":p.target,"age_ticks":p.age,"remaining_ticks":p.ttl.saturating_sub(p.age),"windup_ticks":p.warmup,"arming_ticks":p.arming,"splash_radius":p.splash})).collect::<Vec<_>>(),"available_nearby_crystals":orbs,
    "relative":{"distance":(ai.p-player.p).len(),"radial_advantage":ai.p.len()-player.p.len(),"self_to_rim":ice::SAFE-ai.p.len(),"opponent_to_rim":ice::SAFE-player.p.len()}})
  }
  let counts=w.counts();
@@ -86,7 +86,7 @@ fn observation(w:&World)->Value{
   "rules":{"win":"all five teammates must be outside the safety rim at the same time","knock_in_revokes_escape":true,"allied_push_can_help":true,"no_teleport":true,"physics_rate_hz":60},
   "arena":{"bowl_radius":ice::R,"bowl_depth":ice::H,"safe_radius":ice::SAFE,"outer_limit":ice::LIMIT,"ice_is_slippery":true},
   "score":{"blue_outside":counts[0],"red_outside":counts[1]},
-  "cars":w.cars.iter().enumerate().map(|(i,c)|car(c,i)).collect::<Vec<_>>(),"available_crystals":orbs,
+  "cars":w.cars.iter().enumerate().map(|(i,c)|car(c,i)).collect::<Vec<_>>(),"projectiles":w.projectiles.iter().map(|p|json!({"team":p.team,"weapon":p.card.name(),"flight":format!("{:?}",p.flight),"position":{"x":p.p.x,"z":p.p.z},"destination":{"x":p.destination.x,"z":p.destination.z},"target":p.target,"age_ticks":p.age,"remaining_ticks":p.ttl.saturating_sub(p.age),"windup_ticks":p.warmup,"arming_ticks":p.arming,"splash_radius":p.splash})).collect::<Vec<_>>(),"available_crystals":orbs,
   "team_coordination":{"blue_roles":["player_or_human","support","interceptor","attacker","scavenger"],"red_roles":["support","interceptor","attacker","scavenger","flex"],"avoid_duplicate_crystal_routes":true,"reserve_rescue_capacity":true}})
 }
 
@@ -117,7 +117,7 @@ fn request(client:&reqwest::blocking::Client,base:&str,key:Option<&str>,model:&s
  let system=if duel{
   "You are the tactical strategist for the red AI driver in a fair 1v1 ice-bowl car escape game. Analyze only supplied public state. Choose one short-horizon strategy for the local Rust minimax controller; do not output steering coordinates, code, prose or chain-of-thought. Valid plans: escape, intercept, attack, recover, orbit, adaptive. Return one JSON object with plan and aggression from 0 to 1. Never suggest cheating, teleporting, hidden information or physics changes."
  }else{
-  "You are the tactical director for a 5v5 ice-bowl car combat game. Analyze only supplied public state. Return JSON with an agents array; each entry has slot (integer 1..9), plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (0..1), and optional target_slot (0..9). Slot 0 is the human player and MUST NOT be controlled. Assign distinct complementary roles; do not send every car to the same crystal or target. Keep at least one capable rescuer when teammates are stranded, use role strengths, protect allies close to the rim, coordinate two interceptors only when the opposing team is near victory, and adapt to health, energy, slope, velocity, cooldowns, equipment and opponent momentum. Choose strategic intents only; Rust performs legal steering, collision, cooldowns and physics at 60 Hz. Never request teleportation, hidden information, illegal controls or rule changes. Do not output chain-of-thought. Return only the JSON object."
+  "You are the tactical director for a 5v5 ice-bowl car combat game. Analyze only supplied public state. Return JSON with an agents array; each entry has slot (integer 1..9), plan (escape, intercept, attack, rescue, gather, adaptive, defend), aggression (0..1), and optional target_slot (0..9). Slot 0 is the human player and MUST NOT be controlled. Assign distinct complementary roles; do not send every car to the same crystal or target. Keep at least one capable rescuer when teammates are stranded, use role strengths, protect allies close to the rim, coordinate two interceptors only when the opposing team is near victory, and adapt to health, energy, slope, velocity, cooldowns, equipment and opponent momentum. Preserve and exploit active ordered synergies: Magnet/Harpoon/EMP setup into the next damage slot, Primer amplification, Relay range/cadence, Repair→Rescue extraction and Rescue→Repair sustain. Prefer a build whose combined effects fit the team escape or interception plan over isolated weapon DPS. Maintain each vehicle preferred weapon range: approach when outside maximum range, use lateral drift or kite when inside minimum range, and do not abandon the escape objective for a marginal firing angle. Treat projectile positions, travel ticks, wind-up, arming and splash radii as public threats. Dodge Mortar warning zones, break Rocket and Drone locks with smoke, punish Rail wind-up, and preserve Repair / Rescue lanes. Preserve a natural same-team draft when already aligned and useful; do not detour across the bowl to force a formation. Use controlled lateral slip to build drift charge, then align outward before spending a perfect slingshot. Choose strategic intents only; Rust performs legal steering, collision, cooldowns and physics at 60 Hz. Never request teleportation, hidden information, illegal controls or rule changes. Do not output chain-of-thought. Return only the JSON object."
  };
  let body=json!({"model":model,"temperature":0.12,"max_tokens":900,
   "messages":[{"role":"system","content":system},{"role":"user","content":observation.to_string()}]});

@@ -8,6 +8,10 @@ gear=re.search(r'ICE_DECK forged=(\d+) fused=(\d+) linked=(\d+) supported=(\d+) 
 assert gear, 'missing ordered equipment telemetry'
 print('ICE_DECK_COUNTS',gear.groups())
 assert all(int(gear.group(i))>0 for i in range(1,5)) and int(gear.group(5))>=5, 'missing actual forge, fusion, chain, rescue or build diversity'
+mastery=re.search(r'ICE_MASTERY drafted_ticks=(\d+) perfect_drifts=(\d+)',s)
+assert mastery, 'missing drift/drafting telemetry'
+print('ICE_MASTERY_COUNTS',mastery.groups())
+assert int(mastery.group(1))>0 and int(mastery.group(2))>0, 'AI matches did not demonstrate team drafting and perfect drift releases'
 moba=re.search(r'ICE_MOBA pushed_out=(\d+) knocked_in=(\d+) items=(\d+) weapon_hits=(\d+)',s)
 assert moba, 'missing MOBA audit telemetry'
 print('ICE_MOBA_COUNTS',moba.groups())
