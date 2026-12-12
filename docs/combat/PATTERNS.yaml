@@ -1,0 +1,23 @@
+version: 1
+coordinate_system: world_xy
+simulation:
+  authority: server
+  fixed_tick_hz: 30
+  max_projectile_dt_seconds: 0.1
+  collision: circle_vs_circle
+  client_interpolation: visual_only
+fairness:
+  require_telegraph_for_high_damage: true
+  require_safe_route_for_area_patterns: true
+  ai_uses_same_rules_as_player: true
+  near_miss:
+    damage: 0
+    internal_cooldown_ms: 900
+    per_wave_reward_cap: 3
+    diminishing_returns: true
+patterns:
+  radial_pulse: {kind: radial, count: 12, speed: 13.0, damage: 9, radius: 0.22, lifetime_seconds: 3.0, telegraph_seconds: 0.65}
+  fan_scatter: {kind: fan, count: 7, spread_degrees: 64, speed: 17.0, damage: 11, radius: 0.24, lifetime_seconds: 2.5, telegraph_seconds: 0.45}
+  spiral_suppress: {kind: spiral, count: 2, angular_velocity_degrees_per_second: 103, speed: 12.0, damage: 7, radius: 0.20, lifetime_seconds: 4.0, telegraph_seconds: 0.7}
+  seeker_swarm: {kind: homing, count: 3, speed: 11.0, turn_rate_degrees_per_second: 52, damage: 14, radius: 0.28, lifetime_seconds: 4.0, telegraph_seconds: 0.8}
+  rail_laser: {kind: beam, width: 1.0, damage_per_second: 38, active_seconds: 0.55, telegraph_seconds: 1.0, recovery_seconds: 1.15}

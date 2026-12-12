@@ -43,7 +43,7 @@ pub fn start(enabled: bool, match_finished: Arc<AtomicBool>) -> io::Result<()> {
                     }
                     if match_finished.load(Ordering::Acquire) {
                         let finished = finished_at.get_or_insert_with(Instant::now);
-                        if finished.elapsed() >= Duration::from_secs(15) {
+                        if finished.elapsed() >= Duration::from_secs(45) {
                             if let Err(error) = sdk.shutdown().await {
                                 eprintln!("Agones shutdown failed: {error:?}");
                             }
