@@ -1,9 +1,9 @@
 name: Rust gameplay and external Agent E2E
 on:
   push:
-    branches: [bevy-0.20, agent-bridge-server-authority, cloud-gke-agones-vercel, main]
+    branches: [bevy-0.20, agent-bridge-server-authority, cloud-gke-agones-vercel, dev, main]
   pull_request:
-    branches: [bevy-0.20, cloud-gke-agones-vercel, main]
+    branches: [bevy-0.20, cloud-gke-agones-vercel, dev, main]
   workflow_dispatch:
 permissions:
   contents: read
