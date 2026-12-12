@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod arena;
 pub mod traffic;
 pub mod combat;
+pub mod projectiles;
 pub mod director;
 pub mod contract;
 pub mod chassis;
@@ -17,6 +18,7 @@ use combat::Pending;
 use traffic::{Flow,Pattern};
 use catalog::{Weapon,Vehicle,Sector,Gear};
 pub const DT: f32 = 1.0/30.0;
+
 pub const LANES: i32 = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Behavior { CutIn, BrakeCheck, Weave, WrongWay, Block }
