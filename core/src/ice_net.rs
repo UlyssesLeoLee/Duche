@@ -7,7 +7,7 @@ impl Default for Rating{fn default()->Self{Self{points:1000,wins:0,losses:0,draw
 pub const MAX_REQUEST:usize=4096;
 pub const MAX_REPLY:usize=262144;
 #[derive(Debug,Serialize,Deserialize)]pub enum Request{
- Join{version:u16,role:Role,room:Option<u64>,resume:Option<String>,#[serde(default)]account:Option<String>,#[serde(default)]ranked:bool},
+ Join{version:u16,role:Role,room:Option<u64>,resume:Option<String>,#[serde(default)]account:Option<String>,#[serde(default)]ranked:bool,#[serde(default)]ticket:Option<String>},
  Input{seq:u64,input:Input},Ping
 }
 #[derive(Debug,Serialize,Deserialize)]pub enum Reply{
