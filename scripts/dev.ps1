@@ -13,6 +13,9 @@ if (-not $ready) { docker compose -f docker-compose.local.yml logs --tail 80; th
 docker compose -f docker-compose.local.yml exec -T web npm run db:migrate
 if ($LASTEXITCODE -ne 0) { throw "Database migrations failed" }
 Write-Host "Duche local stack is ready: http://localhost:3000" -ForegroundColor Green
+Write-Host "Operations console: http://localhost:3000/admin" -ForegroundColor Cyan
+Write-Host "Local-only admin token: local-only-admin-token-change-this-32-characters" -ForegroundColor DarkYellow
+Write-Host "Game-server metrics: http://localhost:9464/metrics" -ForegroundColor Cyan
 Write-Host "Run the complete 10-player matchmaking + signed-ticket smoke test:" -ForegroundColor Yellow
 Write-Host "  .\scripts\test-cloud-stack.ps1" -ForegroundColor White
 Write-Host "It saves a client command and unused join ticket in .local-secrets/local-match.json." -ForegroundColor Cyan

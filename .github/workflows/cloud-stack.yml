@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Start PostgreSQL, Vercel-compatible API, Rust authority and Agones local SDK
         run: docker compose -f docker-compose.local.yml up --build -d
-      - name: Verify health, development session, matchmaking and real TCP join
+      - name: Verify health, matchmaking, TCP join, authenticated UDP input soak and Prometheus metrics
         shell: bash
         run: |
           set -euo pipefail
