@@ -25,13 +25,17 @@ Do not use NEXT_PUBLIC_ prefixes for secrets. Disable the development identity e
 
 ## GKE network and deployment
 
+Follow the step-by-step [GKE + Agones deployment guide](../../infra/gke/README.md) for project bootstrap, CIDR configuration, mTLS export, PostgreSQL migrations and Vercel deployment.
+
 Set PROJECT_ID, REGION=asia-northeast1, DUCHE_PLAYER_CIDRS, DUCHE_JOIN_TICKET_SECRET, DUCHE_RESULT_WEBHOOK_SECRET, DUCHE_RESULT_WEBHOOK_URL, and DUCHE_MATCH_STARTED_WEBHOOK_URL in PowerShell before running scripts/deploy-gke.ps1.
 
 DUCHE_PLAYER_CIDRS is mandatory. Use the narrowest IPv4 CIDR ranges that can reach the game service. If the game is intended to accept arbitrary public players, explicitly set 0.0.0.0/0 and provision network-level DDoS protection and abuse controls; do not let the deployment script silently open the firewall. The deploy script enables GKE Workload Identity on newly created clusters and tags images with the Git commit SHA instead of mutating latest.
 
 ## Current networking boundary
 
-The production game transport is still newline-delimited JSON over TCP. This is an integration baseline and is not represented as a completed UDP competitive transport. The 10-player soak test records authoritative tick rate and client snapshot RTT percentiles. Before ranked scale, migrate to a versioned UDP input/snapshot channel with authenticated session binding, monotonic sequence numbers, replay protection, snapshot deltas, client prediction and server reconciliation. Keep TCP for matchmaking/control and provide a compatibility fallback until the UDP path passes the same tests.
+The current transport is hybrid: authenticated, monotonically sequenced player inputs use the dynamically allocated Agones UDP port, while snapshots and join/control remain on a separately allocated TCP port. UDP inputs are bound to the per-seat session token and reject replayed/out-of-order sequence numbers. This is an integration milestone, not the final competitive transport: UDP snapshots/deltas, prediction/reconciliation, authenticated encryption and key rotation remain open. The ten-player soak currently measures authoritative tick rate and snapshot RTT; it does not prove encrypted transport, packet-loss resilience or ranked-scale readiness.
+
+Production identity is also not complete by default. The development session issuer is disabled in production; connect and test a trusted identity provider before allowing public users to join the queue.
 
 ## Operational acceptance
 
