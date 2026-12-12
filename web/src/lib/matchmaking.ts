@@ -9,6 +9,7 @@ export async function expireStaleMatches(): Promise<number> {
          FROM matches
         WHERE (status = 'allocating' AND created_at < NOW() - INTERVAL '2 minutes')
            OR (status = 'ready' AND created_at < NOW() - INTERVAL '10 minutes')
+           OR (status = 'running' AND created_at < NOW() - INTERVAL '60 minutes')
         ORDER BY created_at ASC
         LIMIT 20
         FOR UPDATE SKIP LOCKED`
