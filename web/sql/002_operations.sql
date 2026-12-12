@@ -5,3 +5,5 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_api_rate_limits_updated_at ON api_rate_limits(updated_at);
+
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS server_udp_port INTEGER;

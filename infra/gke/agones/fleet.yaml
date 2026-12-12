@@ -19,6 +19,10 @@ spec:
           portPolicy: Dynamic
           containerPort: 7411
           protocol: TCP
+        - name: udp
+          portPolicy: Dynamic
+          containerPort: 7412
+          protocol: UDP
       health:
         disabled: false
         initialDelaySeconds: 20
@@ -49,6 +53,8 @@ spec:
                   value: "0"
                 - name: DUCHE_ICE_BIND
                   value: "0.0.0.0:7411"
+                - name: DUCHE_ICE_UDP_BIND
+                  value: "0.0.0.0:7412"
                 - name: DUCHE_RANK_DB
                   value: "/tmp/duche-accounts.json"
                 - name: DUCHE_JOIN_TICKET_SECRET

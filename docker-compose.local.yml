@@ -27,6 +27,7 @@ services:
       DUCHE_CLOUD_ACCOUNT_MODE: "1"
       DUCHE_MCP_ENABLED: "0"
       DUCHE_ICE_BIND: 0.0.0.0:7411
+      DUCHE_ICE_UDP_BIND: 0.0.0.0:7412
       DUCHE_RANK_DB: /tmp/duche-local-accounts.json
       DUCHE_JOIN_TICKET_SECRET: local-only-change-this-to-another-32-character-secret
       DUCHE_RESULT_WEBHOOK_SECRET: local-only-change-this-to-a-third-32-character-secret
@@ -34,6 +35,7 @@ services:
       DUCHE_MATCH_STARTED_WEBHOOK_URL: http://web:3000/api/matches/started
     ports:
       - "7411:7411/tcp"
+      - "7412:7412/udp"
 
   agones-sdk:
     image: us-docker.pkg.dev/agones-images/release/agones-sdk:1.62.0
@@ -58,6 +60,7 @@ services:
       DUCHE_FAKE_AGONES_ALLOCATOR: "1"
       DUCHE_FAKE_AGONES_ADDRESS: 127.0.0.1
       DUCHE_FAKE_AGONES_PORT: "7411"
+      DUCHE_FAKE_AGONES_UDP_PORT: "7412"
       DUCHE_DEFAULT_REGION: asia-northeast1
     ports:
       - "3000:3000"

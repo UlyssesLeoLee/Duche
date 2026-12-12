@@ -11,17 +11,17 @@ export async function GET(request: Request) {
   const local = process.env.DUCHE_LOCAL_GAME_SERVER_ENDPOINT;
   if (local) {
     const split = local.lastIndexOf(":");
-    return Response.json({ status: "ready", local: true, address: local.slice(0, split), port: Number(local.slice(split + 1)), join_ticket: null });
+    return Response.json({ status: "ready", local: true, address: local.slice(0, split), port: Number(local.slice(split + 1)), udp_port: Number(process.env.DUCHE_LOCAL_GAME_SERVER_UDP_PORT ?? "7412"), join_ticket: null });
   }
   const result = await db.query(
-    `SELECT m.id, m.status, m.server_address, m.server_port, m.ranked, mp.slot
+    `SELECT m.id, m.status, m.server_address, m.server_port, m.server_udp_port, m.ranked, mp.slot
        FROM match_players mp JOIN matches m ON m.id = mp.match_id
       WHERE mp.player_id = $1 AND m.status IN ('allocating', 'ready', 'running') ORDER BY m.created_at DESC LIMIT 1`, [session.playerId]);
   if (result.rows.length > 0) {
     const match = result.rows[0];
-    if ((match.status === "ready" || match.status === "running") && match.server_address && match.server_port) {
+    if ((match.status === "ready" || match.status === "running") && match.server_address && match.server_port && match.server_udp_port) {
       const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId: match.id, slot: match.slot, ranked: match.ranked });
-      return Response.json({ status: "ready", match_id: match.id, address: match.server_address, port: match.server_port, join_ticket: ticket });
+      return Response.json({ status: "ready", match_id: match.id, address: match.server_address, port: match.server_port, udp_port: match.server_udp_port, join_ticket: ticket });
     }
     return Response.json({ status: match.status, match_id: match.id });
   }

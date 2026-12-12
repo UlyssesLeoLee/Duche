@@ -16,11 +16,13 @@ function localEndpoint() {
   if (split <= 0) throw new Error("DUCHE_LOCAL_GAME_SERVER_ENDPOINT must be host:port");
   const address = value.slice(0, split); const port = Number(value.slice(split + 1));
   if (!address || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error("local endpoint is invalid");
-  return { address, port };
+  const udpPort = Number(process.env.DUCHE_LOCAL_GAME_SERVER_UDP_PORT ?? "7412");
+  if (!Number.isInteger(udpPort) || udpPort < 1 || udpPort > 65535) throw new Error("local UDP endpoint port is invalid");
+  return { address, port, udpPort };
 }
 async function activeMatch(playerId: string) {
   const result = await db.query(
-    `SELECT m.id, m.status, m.server_address, m.server_port, m.ranked, mp.slot
+    `SELECT m.id, m.status, m.server_address, m.server_port, m.server_udp_port, m.ranked, mp.slot
        FROM match_players mp JOIN matches m ON m.id = mp.match_id
       WHERE mp.player_id = $1 AND m.status IN ('allocating', 'ready', 'running')
       ORDER BY m.created_at DESC LIMIT 1`, [playerId]);
@@ -48,16 +50,16 @@ export async function POST(request: Request) {
   await expireStaleMatches();
   const local = localEndpoint();
   if (local) return Response.json({
-    status: "ready", local: true, mode, ranked: false, address: local.address, port: local.port, join_ticket: null,
+    status: "ready", local: true, mode, ranked: false, address: local.address, port: local.port, udp_port: local.udpPort, join_ticket: null,
     command: ["cargo", "run", "-p", "nemesis-client", "--", "--ice", "--online=" + local.address + ":" + local.port].join(" ")
   });
 
   const accountHash = createHash("sha256").update(session.accountToken).digest("hex");
   await db.query("INSERT INTO players (id, display_name, account_hash) VALUES ($1, $2, $3) ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name", [session.playerId, session.displayName, accountHash]);
   const existing = await activeMatch(session.playerId);
-  if (existing?.status === "ready" && existing.server_address && existing.server_port) {
+  if (existing?.status === "ready" && existing.server_address && existing.server_port && existing.server_udp_port) {
     const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId: existing.id, slot: existing.slot, ranked: existing.ranked });
-    return Response.json({ status: "ready", match_id: existing.id, address: existing.server_address, port: existing.server_port, join_ticket: ticket });
+    return Response.json({ status: "ready", match_id: existing.id, address: existing.server_address, port: existing.server_port, udp_port: existing.server_udp_port, join_ticket: ticket });
   }
   if (existing) return Response.json({ status: existing.status, match_id: existing.id });
 
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
   } finally { client.release(); }
 
   if (!matchId) return Response.json({ status: "queued" });
-  let allocation: { address: string; port: number };
+  let allocation: { address: string; port: number; udpPort: number };
   try { allocation = await allocateAgonesGameServer(); }
   catch (error) {
     await db.query("UPDATE matches SET status = 'failed' WHERE id = $1", [matchId]);
@@ -123,10 +125,10 @@ export async function POST(request: Request) {
     await db.query("DELETE FROM match_players WHERE match_id = $1", [matchId]);
     return Response.json({ error: error instanceof Error ? error.message : "server allocation failed" }, { status: 503 });
   }
-  await db.query("UPDATE matches SET status = 'ready', server_address = $2, server_port = $3 WHERE id = $1", [matchId, allocation.address, allocation.port]);
+  await db.query("UPDATE matches SET status = 'ready', server_address = $2, server_port = $3, server_udp_port = $4 WHERE id = $1", [matchId, allocation.address, allocation.port, allocation.udpPort]);
   await db.query("DELETE FROM match_queue WHERE player_id = ANY($1::uuid[])", [selected.map((p) => p.player_id)]);
   const slot = slotsForPlayer(session.playerId, selected);
   if (slot < 0) return Response.json({ status: "queued" });
   const ticket = await createJoinTicket({ playerId: session.playerId, accountToken: session.accountToken, matchId, slot, ranked: matchRanked });
-  return Response.json({ status: "ready", match_id: matchId, address: allocation.address, port: allocation.port, join_ticket: ticket });
+  return Response.json({ status: "ready", match_id: matchId, address: allocation.address, port: allocation.port, udp_port: allocation.udpPort, join_ticket: ticket });
 }
