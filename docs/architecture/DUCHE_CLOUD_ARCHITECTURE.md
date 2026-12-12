@@ -19,7 +19,7 @@ Vercel is not the real-time simulation host. The match server receives the join 
 3. Players are sorted by rating and distributed using alternating slots (0,5,1,6,2,7,3,8,4,9) to reduce team rating imbalance.
 4. The control plane creates a match record and asks the Agones Allocator for a GameServer in the dedicated namespace.
 5. Once allocated, each player receives a signed join ticket binding player ID, account token, match ID, seat, ranked flag, issuer, audience and expiry.
-6. The Rust server verifies the ticket, assigns the fixed seat, marks itself ready through the Agones SDK, and runs the match. Unticketed joins are rejected in cloud mode.
+6. The Rust server verifies the ticket, assigns the fixed seat, marks itself ready through the Agones SDK, and runs the match. When the first simulation tick starts the match, it posts a signed started webhook so the control plane transitions the record from ready to running. Unticketed joins are rejected in cloud mode.
 7. The Rust authority settles its local deterministic rating state and posts the signed result payload to Vercel. Vercel verifies the HMAC, checks all ten account hashes and commits match/leaderboard changes transactionally.
 8. Agones shuts down the GameServer after the result has been delivered and the drain window has elapsed.
 
