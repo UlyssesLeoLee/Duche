@@ -13,7 +13,7 @@ gcloud services enable container.googleapis.com artifactregistry.googleapis.com
 if ($LASTEXITCODE -ne 0) { gcloud artifacts repositories create $Repository --repository-format=docker --location $Region --description "Duche Agones game-server images"; if ($LASTEXITCODE -ne 0) { throw "Artifact Registry repository creation failed" } }
 gcloud container clusters describe $Cluster --region $Region *> $null
 if ($LASTEXITCODE -ne 0) {
-  gcloud container clusters create $Cluster --region $Region --release-channel regular --machine-type e2-standard-4 --num-nodes 1 --enable-ip-alias --enable-autoscaling --min-nodes 1 --max-nodes 6 --tags duche-game-server
+  gcloud container clusters create $Cluster --region $Region --release-channel regular --machine-type e2-standard-4 --num-nodes 1 --enable-ip-alias --enable-autoscaling --total-min-nodes 1 --total-max-nodes 6 --tags duche-game-server
   if ($LASTEXITCODE -ne 0) { throw "GKE cluster creation failed" }
 }
 $firewall = "allow-duche-agones-game-ports"
@@ -26,6 +26,10 @@ gcloud container clusters get-credentials $Cluster --region $Region
 helm repo add agones https://agones.dev/chart/stable
 helm repo update
 helm upgrade --install agones agones/agones --namespace agones-system --create-namespace --version 1.62.0 --wait
+kubectl wait --for=jsonpath='{.status.loadBalancer.ingress[0].ip}' service/agones-allocator -n agones-system --timeout=600s
+$AllocatorIp = kubectl get service agones-allocator -n agones-system -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+helm upgrade --install agones agones/agones --namespace agones-system --version 1.62.0 --set agones.allocator.service.loadBalancerIP=$AllocatorIp --wait
+kubectl rollout status deployment/agones-allocator -n agones-system --timeout=300s
 kubectl apply -f infra/gke/agones/namespace.yaml
 kubectl create secret generic duche-game-secrets -n duche-prod --from-literal=join-ticket-secret=$env:DUCHE_JOIN_TICKET_SECRET --from-literal=result-webhook-secret=$env:DUCHE_RESULT_WEBHOOK_SECRET --from-literal=result-webhook-url=$env:DUCHE_RESULT_WEBHOOK_URL --dry-run=client -o yaml | kubectl apply -f -
 $Image = "$Region-docker.pkg.dev/$Project/$Repository/duche-game-server:latest"

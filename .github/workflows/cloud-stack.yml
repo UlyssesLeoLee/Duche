@@ -63,3 +63,47 @@ jobs:
       - uses: actions/checkout@v5
       - name: Build Agones game-server container
         run: docker build -f deploy/game-server.Dockerfile -t duche-game-server:ci .
+  local-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Start PostgreSQL, Vercel-compatible API, Rust authority and Agones local SDK
+        run: docker compose -f docker-compose.local.yml up --build -d
+      - name: Verify health, development session, matchmaking and real TCP join
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker compose -f docker-compose.local.yml down -v' EXIT
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/tmp/health.json; then break; fi
+            sleep 2
+          done
+          node -e 'const h=require("/tmp/health.json"); if(h.status!=="ok") process.exit(1)'
+          session=$(curl -fsS -X POST http://127.0.0.1:3000/api/dev/session)
+          token=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).access_token)' "$session")
+          match=$(curl -fsS -X POST http://127.0.0.1:3000/api/matches/queue -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{"mode":"ice_breakout_5v5","ranked":false}')
+          node -e 'const m=JSON.parse(process.argv[1]); if(m.status!=="ready" || m.address!=="127.0.0.1" || m.port!==7411) { console.error(m); process.exit(1); }' "$match"
+          node <<'NODE'
+          const net = require("node:net");
+          const socket = net.createConnection({host:"127.0.0.1",port:7411});
+          let buffer = "";
+          const timeout = setTimeout(() => { console.error("game server join timed out"); process.exit(1); }, 10000);
+          socket.on("connect", () => socket.write(JSON.stringify({Join:{version:4,role:"Ares",room:null,resume:null,account:null,ranked:false,ticket:null}})+"\n"));
+          socket.on("data", chunk => {
+            buffer += chunk.toString();
+            const line = buffer.split("\n")[0];
+            try {
+              const reply = JSON.parse(line);
+              if (!reply.Joined) throw new Error("expected Joined reply: "+line);
+              clearTimeout(timeout);
+              console.log("Rust authority accepted a real local player join.");
+              socket.end();
+              process.exit(0);
+            } catch (error) {
+              if (line.includes("Error")) { console.error(line); process.exit(1); }
+            }
+          });
+          socket.on("error", error => { console.error(error); process.exit(1); });
+          NODE
+          docker compose -f docker-compose.local.yml logs game-server agones-sdk
