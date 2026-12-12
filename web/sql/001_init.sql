@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS match_queue (
  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE match_queue ADD COLUMN IF NOT EXISTS ranked BOOLEAN NOT NULL DEFAULT TRUE;
-CREATE INDEX IF NOT EXISTS idx_match_queue_region_mode ON match_queue(mode,region,ranked,status,created_at);
+CREATE INDEX IF NOT EXISTS idx_match_queue_region_mode_ranked ON match_queue(mode,region,ranked,status,created_at);
+CREATE INDEX IF NOT EXISTS idx_matches_status_created_at ON matches(status,created_at);
+CREATE INDEX IF NOT EXISTS idx_match_players_player_id ON match_players(player_id,match_id);
 CREATE TABLE IF NOT EXISTS matches (
  id UUID PRIMARY KEY, mode TEXT NOT NULL, region TEXT NOT NULL,
  status TEXT NOT NULL CHECK (status IN ('allocating','ready','running','finished','failed')),
