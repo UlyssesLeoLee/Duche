@@ -2,6 +2,12 @@ import https from "node:https";
 export type AllocatedGameServer = { address: string; port: number; gameServerName?: string };
 type AllocatorResponse = { address?: string; gameServerName?: string; ports?: Array<{ name?: string; port?: number }> };
 export async function allocateAgonesGameServer(): Promise<AllocatedGameServer> {
+  if (process.env.NODE_ENV !== "production" && process.env.DUCHE_FAKE_AGONES_ALLOCATOR === "1") {
+    const address = process.env.DUCHE_FAKE_AGONES_ADDRESS ?? "127.0.0.1";
+    const port = Number(process.env.DUCHE_FAKE_AGONES_PORT ?? "7411");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Fake Agones endpoint port is invalid");
+    return { address, port, gameServerName: "duche-local-fake-agones" };
+  }
   const baseUrl = process.env.AGONES_ALLOCATOR_URL;
   const cert = process.env.AGONES_ALLOCATOR_CLIENT_CERT;
   const key = process.env.AGONES_ALLOCATOR_CLIENT_KEY;

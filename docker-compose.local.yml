@@ -23,11 +23,14 @@ services:
     environment:
       DUCHE_AGONES_ENABLED: "1"
       DUCHE_SINGLE_MATCH: "0"
-      DUCHE_REQUIRE_JOIN_TICKET: "0"
-      DUCHE_CLOUD_ACCOUNT_MODE: "0"
+      DUCHE_REQUIRE_JOIN_TICKET: "1"
+      DUCHE_CLOUD_ACCOUNT_MODE: "1"
       DUCHE_MCP_ENABLED: "0"
       DUCHE_ICE_BIND: 0.0.0.0:7411
       DUCHE_RANK_DB: /tmp/duche-local-accounts.json
+      DUCHE_JOIN_TICKET_SECRET: local-only-change-this-to-another-32-character-secret
+      DUCHE_RESULT_WEBHOOK_SECRET: local-only-change-this-to-a-third-32-character-secret
+      DUCHE_RESULT_WEBHOOK_URL: http://web:3000/api/matches/result
     ports:
       - "7411:7411/tcp"
 
@@ -50,7 +53,9 @@ services:
       DUCHE_JOIN_TICKET_SECRET: local-only-change-this-to-another-32-character-secret
       DUCHE_RESULT_WEBHOOK_SECRET: local-only-change-this-to-a-third-32-character-secret
       DUCHE_DEV_AUTH_ENABLED: "1"
-      DUCHE_LOCAL_GAME_SERVER_ENDPOINT: 127.0.0.1:7411
+      DUCHE_FAKE_AGONES_ALLOCATOR: "1"
+      DUCHE_FAKE_AGONES_ADDRESS: 127.0.0.1
+      DUCHE_FAKE_AGONES_PORT: "7411"
       DUCHE_DEFAULT_REGION: asia-northeast1
     ports:
       - "3000:3000"
