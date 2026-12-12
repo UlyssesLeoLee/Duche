@@ -54,6 +54,7 @@ services:
       DUCHE_JOIN_TICKET_SECRET: local-only-change-this-to-another-32-character-secret
       DUCHE_RESULT_WEBHOOK_SECRET: local-only-change-this-to-a-third-32-character-secret
       DUCHE_DEV_AUTH_ENABLED: "1"
+      DUCHE_ADMIN_TOKEN: local-only-admin-token-change-this-32-characters
       DUCHE_FAKE_AGONES_ALLOCATOR: "1"
       DUCHE_FAKE_AGONES_ADDRESS: 127.0.0.1
       DUCHE_FAKE_AGONES_PORT: "7411"

@@ -4,6 +4,7 @@ import { readSession } from "@/lib/auth";
 import { createJoinTicket } from "@/lib/tickets";
 import { allocateAgonesGameServer } from "@/lib/agones";
 import { expireStaleMatches } from "@/lib/matchmaking";
+import { consumeRateLimit } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -33,6 +34,8 @@ function slotsForPlayer(playerId: string, players: QueuePlayer[]): number {
 export async function POST(request: Request) {
   const session = await readSession(request);
   if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
+  const rate = await consumeRateLimit("queue:" + session.playerId, 8, 60);
+  if (!rate.allowed) return Response.json({ error: "rate limit exceeded", retry_after_seconds: rate.retryAfterSeconds }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } });
   let input: { ranked?: boolean; mode?: string; region?: string };
   try { input = await request.json(); } catch { input = {}; }
   const mode = input.mode ?? "ice_breakout_5v5";
