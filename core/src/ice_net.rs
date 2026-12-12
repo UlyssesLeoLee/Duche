@@ -6,9 +6,11 @@ pub const VERSION:u16=4;
 impl Default for Rating{fn default()->Self{Self{points:1000,wins:0,losses:0,draws:0}}}
 pub const MAX_REQUEST:usize=4096;
 pub const MAX_REPLY:usize=262144;
+pub const MAX_UDP_REQUEST:usize=1200;
+#[derive(Clone,Debug,Serialize,Deserialize)]pub struct UdpInput{pub version:u16,pub room:u64,pub slot:usize,pub token:String,pub seq:u64,pub input:Input}
 #[derive(Debug,Serialize,Deserialize)]pub enum Request{
  Join{version:u16,role:Role,room:Option<u64>,resume:Option<String>,#[serde(default)]account:Option<String>,#[serde(default)]ranked:bool,#[serde(default)]ticket:Option<String>},
- Input{seq:u64,input:Input},Ping
+ Input{seq:u64,input:Input},Snapshot,Ping
 }
 #[derive(Debug,Serialize,Deserialize)]pub enum Reply{
  Joined{room:u64,slot:usize,token:String,account:Option<String>,rating:Rating,ranked:bool},

@@ -7,12 +7,12 @@ use hmac::{Hmac,Mac};
 use jsonwebtoken::{decode,Algorithm,DecodingKey,Validation};
 use sha2::Sha256;
 use serde_json::{json,Value};
-use std::{collections::BTreeMap,io::{self,BufRead,BufReader,Read,Write},net::{TcpListener,TcpStream},sync::{Arc,Mutex,atomic::{AtomicUsize,Ordering}},time::{Duration,Instant}};
-use nemesis_core::{ice::{World,Role,Input},ice_net::{Request,Reply,VERSION,MAX_REQUEST,read_frame,write_frame}};
+use std::{collections::BTreeMap,io::{self,BufRead,BufReader,Read,Write},net::{SocketAddr,TcpListener,TcpStream,UdpSocket},sync::{Arc,Mutex,atomic::{AtomicUsize,Ordering}},time::{Duration,Instant}};
+use nemesis_core::{ice::{World,Role,Input},ice_net::{Request,Reply,VERSION,MAX_REQUEST,MAX_UDP_REQUEST,UdpInput,read_frame,write_frame}};
 const WAIT:Duration=Duration::from_secs(12);
 const RESUME:Duration=Duration::from_secs(90);
 fn max_rooms()->usize{if std::env::var("DUCHE_SINGLE_MATCH").as_deref()==Ok("1"){1}else{32}}
-#[derive(Default)]struct Seat{token:String,account:String,connected:bool,generation:u64,last:Option<Instant>,seq:u64,pending:Input}
+#[derive(Default)]struct Seat{token:String,account:String,connected:bool,generation:u64,last:Option<Instant>,seq:u64,udp_seq:u64,udp_addr:Option<SocketAddr>,pending:Input}
 #[derive(Clone,Copy)]struct ManualDirective{directive:Directive,expires_tick:u32}
 struct Room{world:World,seats:[Seat;10],born:Instant,started:bool,ended:Option<Instant>,ranked:bool,rated:bool,match_id:Option<String>,agents:[AgentBrain;2],manual_directives:[Option<ManualDirective>;10]}
 impl Room{fn new(seed:u64,ranked:bool)->Self{Self{world:World::new(seed,Role::Ares),seats:std::array::from_fn(|_|Seat::default()),born:Instant::now(),started:false,ended:None,ranked,rated:false,match_id:None,agents:std::array::from_fn(|_|AgentBrain::new()),manual_directives:[None;10]}}
@@ -79,13 +79,13 @@ fn notify_match_result(match_id:String,accounts:[String;10],result:nemesis_core:
  });
 }
 fn join(l:&mut Lobby,role:Role,wanted:Option<u64>,resume:Option<String>,account:Option<String>,ranked:bool,match_id:Option<String>,preferred_slot:Option<usize>)->io::Result<(u64,usize,u64,String,Option<String>,nemesis_core::ice_net::Rating,bool)>{
- if let Some(token)=resume{let room=wanted.and_then(|id|l.rooms.get_mut(&id).map(|r|(id,r))).ok_or_else(||io::Error::other("room expired"))?;let(id,r)=room;if match_id.as_ref().is_some_and(|wanted|r.match_id.as_ref()!=Some(wanted)){return Err(io::Error::other("reconnect match ticket mismatch"));}let i=r.seats.iter().position(|s|s.token==token&&s.last.is_some_and(|t|t.elapsed()<=RESUME)).ok_or_else(||io::Error::other("invalid or expired reconnect token"))?;if preferred_slot.is_some_and(|slot|slot!=i){return Err(io::Error::other("reconnect slot ticket mismatch"));}let s=&mut r.seats[i];s.generation+=1;s.connected=true;s.last=Some(Instant::now());s.pending=Input::default();s.seq=0;r.manual_directives[i]=None;return Ok((id,i,s.generation,s.token.clone(),None,l.book.users[&s.account],r.ranked));}
+ if let Some(token)=resume{let room=wanted.and_then(|id|l.rooms.get_mut(&id).map(|r|(id,r))).ok_or_else(||io::Error::other("room expired"))?;let(id,r)=room;if match_id.as_ref().is_some_and(|wanted|r.match_id.as_ref()!=Some(wanted)){return Err(io::Error::other("reconnect match ticket mismatch"));}let i=r.seats.iter().position(|s|s.token==token&&s.last.is_some_and(|t|t.elapsed()<=RESUME)).ok_or_else(||io::Error::other("invalid or expired reconnect token"))?;if preferred_slot.is_some_and(|slot|slot!=i){return Err(io::Error::other("reconnect slot ticket mismatch"));}let s=&mut r.seats[i];s.generation+=1;s.connected=true;s.last=Some(Instant::now());s.pending=Input::default();s.seq=0;s.udp_seq=0;s.udp_addr=None;r.manual_directives[i]=None;return Ok((id,i,s.generation,s.token.clone(),None,l.book.users[&s.account],r.ranked));}
  let(k,credential)=l.book.authenticate(account,&l.path)?;
  if l.rooms.values().any(|r|r.world.result.is_none()&&r.seats.iter().any(|s|s.account==k)){return Err(io::Error::other("account already in a room; reconnect instead"));}
  let points=l.book.users[&k].points;
  let compatible=|r:&Room|!r.started&&r.ranked==ranked&&r.free().is_some()&&match_id.as_ref().is_none_or(|wanted|r.match_id.as_ref().is_none_or(|existing|existing==wanted))&&(!ranked||r.seats.iter().filter(|s|!s.account.is_empty()).all(|s|(l.book.users[&s.account].points-points).abs()<=250));
  let id=if let Some(id)=wanted{if !l.rooms.get(&id).is_some_and(compatible){return Err(io::Error::other("room unavailable"));}id}else if let Some((&id,_))=l.rooms.iter().find(|(_,r)|compatible(r)){id}else{if l.rooms.len()>=max_rooms(){return Err(io::Error::other("server full"));}l.next+=1;let id=l.next;let seed=u64::from_str_radix(&random_token()?[..16],16).map_err(io::Error::other)?;l.rooms.insert(id,Room::new(seed,ranked));id};
- let r=l.rooms.get_mut(&id).unwrap();if let Some(match_id)=match_id{if r.match_id.as_ref().is_some_and(|existing|existing!=&match_id){return Err(io::Error::other("match id mismatch"));}r.match_id=Some(match_id);}let i=if let Some(slot)=preferred_slot{if slot>=10||!r.seats[slot].token.is_empty(){return Err(io::Error::other("assigned slot unavailable"));}slot}else{r.free().unwrap()};let token=random_token()?;r.world.cars[i].role=role;r.seats[i]=Seat{token:token.clone(),account:k,connected:true,generation:1,last:Some(Instant::now()),seq:0,pending:Input::default()};Ok((id,i,1,token,credential,l.book.users[&r.seats[i].account],ranked))
+ let r=l.rooms.get_mut(&id).unwrap();if let Some(match_id)=match_id{if r.match_id.as_ref().is_some_and(|existing|existing!=&match_id){return Err(io::Error::other("match id mismatch"));}r.match_id=Some(match_id);}let i=if let Some(slot)=preferred_slot{if slot>=10||!r.seats[slot].token.is_empty(){return Err(io::Error::other("assigned slot unavailable"));}slot}else{r.free().unwrap()};let token=random_token()?;r.world.cars[i].role=role;r.seats[i]=Seat{token:token.clone(),account:k,connected:true,generation:1,last:Some(Instant::now()),seq:0,udp_seq:0,udp_addr:None,pending:Input::default()};Ok((id,i,1,token,credential,l.book.users[&r.seats[i].account],ranked))
 }
 fn session(mut socket:TcpStream,lobby:Shared)->io::Result<()>{
  socket.set_nodelay(true)?;socket.set_read_timeout(Some(Duration::from_secs(5)))?;socket.set_write_timeout(Some(Duration::from_secs(5)))?;
@@ -99,9 +99,65 @@ fn session(mut socket:TcpStream,lobby:Shared)->io::Result<()>{
  let reply={let mut l=lobby.lock().unwrap();let Lobby{rooms,book,..}=&mut *l;let r=rooms.get_mut(&id).ok_or_else(||io::Error::other("room expired"))?;let s=&mut r.seats[slot];if s.generation!=generation{return Err(io::Error::other("session replaced"));}match req{
  Request::Input{seq,input}=>{if seq>s.seq{s.last=Some(Instant::now());if !input.drive.x.is_finite()||!input.drive.z.is_finite()||input.choice.is_some_and(|x|x>=3)||input.target.is_some_and(|x|x>=10){return Err(io::Error::other("invalid input"));}s.seq=seq;if !r.started||r.world.result.is_some(){s.pending=Input::default();}else{s.pending.drive=input.drive.cap(1.);s.pending.aim=input.aim.filter(|v|v.x.is_finite()&&v.z.is_finite()).map(|v|v.cap(1.));if let Some(swap)=input.swap.filter(|s|s.iter().all(|i|*i<6)){s.pending.swap=Some(swap);}if let Some(i)=input.forge.filter(|i|*i<6){s.pending.forge=Some(i);}if let Some(i)=input.fuse.filter(|i|*i<6){s.pending.fuse=Some(i);}s.pending.boost|=input.boost;// Legacy manual ram is not a legal online action in the three-skill ruleset.
  s.pending.ram=false;s.pending.shield|=input.shield;s.pending.tow|=input.tow;s.pending.tow_enemy|=input.tow_enemy;s.pending.repair|=input.repair;s.pending.nitro|=input.nitro;s.pending.ping|=input.ping;for i in 0..4{s.pending.extra[i]|=input.extra[i];}if input.tow||input.tow_enemy||input.extra[2]{s.pending.target=input.target;}if input.choice.is_some(){s.pending.choice=input.choice;}}}let ack=s.seq;let rating=book.users[&s.account];Reply::Snapshot{room:id,ack,humans:r.humans(),started:r.started,world:r.world.clone(),rating}},
- Request::Ping=>Reply::Pong,Request::Join{..}=>return Err(io::Error::other("already joined"))}};
+ Request::Snapshot=>{let ack=s.udp_seq;let rating=book.users[&s.account];Reply::Snapshot{room:id,ack,humans:r.humans(),started:r.started,world:r.world.clone(),rating}},Request::Ping=>Reply::Pong,Request::Join{..}=>return Err(io::Error::other("already joined"))}};
  write_frame(&mut socket,&reply)?;std::thread::sleep(Duration::from_millis(30));
  }})();if let Some(r)=lobby.lock().unwrap().rooms.get_mut(&id){let s=&mut r.seats[slot];if s.generation==generation{s.connected=false;s.pending=Input::default();s.last=Some(Instant::now());}}outcome
+}
+
+
+fn start_udp(lobby:Shared)->io::Result<String>{
+ if std::env::var("DUCHE_ICE_UDP_ENABLED").as_deref()==Ok("0"){return Ok("DISABLED".into());}
+ let agones_enabled=std::env::var("DUCHE_AGONES_ENABLED").as_deref()==Ok("1");
+ let bind=std::env::var("DUCHE_ICE_UDP_BIND").unwrap_or_else(|_|if agones_enabled{"0.0.0.0:7412".into()}else{"127.0.0.1:7412".into()});
+ let socket=UdpSocket::bind(&bind)?;
+ socket.set_read_timeout(Some(Duration::from_millis(10)))?;
+ let address=socket.local_addr()?;
+ if !address.ip().is_loopback()&&!agones_enabled&&std::env::var("DUCHE_TRUSTED_NETWORK").as_deref()!=Ok("1"){
+  return Err(io::Error::other("non-loopback UDP bind requires Agones or DUCHE_TRUSTED_NETWORK=1"));
+ }
+ std::thread::Builder::new().name("duche-udp-input".into()).spawn(move||{
+  let mut buffer=[0u8;MAX_UDP_REQUEST+1];
+  loop{
+   let (length,source)=match socket.recv_from(&mut buffer){
+    Ok(value)=>value,
+    Err(error) if error.kind()==io::ErrorKind::WouldBlock||error.kind()==io::ErrorKind::TimedOut=>continue,
+    Err(error)=>{eprintln!("UDP input listener stopped: {error}");break;}
+   };
+   if length==0||length>MAX_UDP_REQUEST{continue;}
+   let Ok(packet)=serde_json::from_slice::<UdpInput>(&buffer[..length])else{continue;};
+   if packet.version!=VERSION||packet.slot>=10||packet.seq==0{continue;}
+   let Ok(mut state)=lobby.lock()else{continue;};
+   let Some(room)=state.rooms.get_mut(&packet.room)else{continue;};
+   let Some(seat)=room.seats.get_mut(packet.slot)else{continue;};
+   if !seat.connected||seat.token.is_empty()||seat.token!=packet.token{continue;}
+   if seat.udp_addr.is_some_and(|bound|bound!=source)||packet.seq<=seat.udp_seq{continue;}
+   let input=packet.input;
+   if !input.drive.x.is_finite()||!input.drive.z.is_finite()||input.choice.is_some_and(|value|value>=3)||input.target.is_some_and(|value|value>=10){continue;}
+   seat.udp_addr=Some(source);
+   seat.udp_seq=packet.seq;
+   seat.last=Some(Instant::now());
+   if !room.started||room.world.result.is_some(){seat.pending=Input::default();}
+   else{
+    seat.pending.drive=input.drive.cap(1.);
+    seat.pending.aim=input.aim.filter(|value|value.x.is_finite()&&value.z.is_finite()).map(|value|value.cap(1.));
+    if let Some(swap)=input.swap.filter(|values|values.iter().all(|value|*value<6)){seat.pending.swap=Some(swap);}
+    if let Some(value)=input.forge.filter(|value|*value<6){seat.pending.forge=Some(value);}
+    if let Some(value)=input.fuse.filter(|value|*value<6){seat.pending.fuse=Some(value);}
+    seat.pending.boost|=input.boost;
+    seat.pending.ram=false;
+    seat.pending.shield|=input.shield;
+    seat.pending.tow|=input.tow;
+    seat.pending.tow_enemy|=input.tow_enemy;
+    seat.pending.repair|=input.repair;
+    seat.pending.nitro|=input.nitro;
+    seat.pending.ping|=input.ping;
+    for index in 0..4{seat.pending.extra[index]|=input.extra[index];}
+    if input.tow||input.tow_enemy||input.extra[2]{seat.pending.target=input.target;}
+    if input.choice.is_some(){seat.pending.choice=input.choice;}
+   }
+  }
+ }).map_err(io::Error::other)?;
+ Ok(address.to_string())
 }
 
 const MCP_MAX_BODY:usize=1_048_576;
@@ -274,6 +330,6 @@ mod agent_bridge_tests{
 }
 
 fn main()->io::Result<()>{
- let agones_enabled=std::env::var("DUCHE_AGONES_ENABLED").as_deref()==Ok("1");let addr=std::env::args().nth(1).or_else(||std::env::var("DUCHE_ICE_BIND").ok()).unwrap_or_else(||if agones_enabled{"0.0.0.0:7411".into()}else{"127.0.0.1:7411".into()});let listener=TcpListener::bind(&addr)?;if !listener.local_addr()?.ip().is_loopback()&&!agones_enabled&&std::env::var("DUCHE_TRUSTED_NETWORK").as_deref()!=Ok("1"){return Err(io::Error::other("plain TCP is restricted to loopback; use a trusted tunnel"));}let path=std::env::var_os("DUCHE_RANK_DB").map(std::path::PathBuf::from).unwrap_or_else(||"duche-accounts.json".into());let book=ice_rank::Book::load(&path)?;let lobby=Arc::new(Mutex::new(Lobby{next:0,rooms:BTreeMap::new(),book,path}));match start_mcp(lobby.clone()){Ok(address)if address=="DISABLED"=>println!("MCP_AGENT_BRIDGE_DISABLED"),Ok(address)=>println!("MCP_AGENT_BRIDGE_LISTEN {address}/mcp"),Err(error)=>eprintln!("MCP_AGENT_BRIDGE_UNAVAILABLE {error}")};let match_finished=Arc::new(std::sync::atomic::AtomicBool::new(false));let sim=lobby.clone();let finished_for_sim=match_finished.clone();let server_started=Instant::now();std::thread::spawn(move||{let dt=Duration::from_nanos(16_666_667);let mut next=Instant::now();loop{next+=dt;{let mut l=sim.lock().unwrap();let Lobby{rooms,book,path,..}=&mut *l;for r in rooms.values_mut(){if !r.started{for s in &mut r.seats{if !s.connected&&s.last.is_some_and(|t|t.elapsed()>RESUME){*s=Seat::default();}}}let was_started=r.started;r.tick();if !was_started&&r.started{if let Some(match_id)=r.match_id.clone(){notify_match_started(match_id);}}if !r.rated{if let Some(result)=r.world.result{let ids=std::array::from_fn(|i|r.seats[i].account.clone());if r.ranked{if let Err(e)=book.settle(&ids,result,path){eprintln!("rank persistence failed: {e}");}}if let Some(match_id)=r.match_id.clone(){notify_match_result(match_id,ids,result);}r.rated=true;}}if r.world.result.is_some()&&std::env::var("DUCHE_SINGLE_MATCH").as_deref()==Ok("1"){finished_for_sim.store(true,Ordering::Release);}}if std::env::var("DUCHE_SINGLE_MATCH").as_deref()==Ok("1")&&rooms.is_empty()&&server_started.elapsed()>Duration::from_secs(600){finished_for_sim.store(true,Ordering::Release);}l.rooms.retain(|_,r|!r.ended.is_some_and(|t|t.elapsed()>RESUME)&&!(r.humans()==0&&r.born.elapsed()>Duration::from_secs(600)));}let now=Instant::now();if next>now{std::thread::sleep(next-now);}else if now.duration_since(next)>dt*4{next=now;}}});println!("ICE_AUTHORITY_LISTEN {}",listener.local_addr()?);agones_lifecycle::start(agones_enabled,match_finished)?;
+ let agones_enabled=std::env::var("DUCHE_AGONES_ENABLED").as_deref()==Ok("1");let addr=std::env::args().nth(1).or_else(||std::env::var("DUCHE_ICE_BIND").ok()).unwrap_or_else(||if agones_enabled{"0.0.0.0:7411".into()}else{"127.0.0.1:7411".into()});let listener=TcpListener::bind(&addr)?;if !listener.local_addr()?.ip().is_loopback()&&!agones_enabled&&std::env::var("DUCHE_TRUSTED_NETWORK").as_deref()!=Ok("1"){return Err(io::Error::other("plain TCP is restricted to loopback; use a trusted tunnel"));}let path=std::env::var_os("DUCHE_RANK_DB").map(std::path::PathBuf::from).unwrap_or_else(||"duche-accounts.json".into());let book=ice_rank::Book::load(&path)?;let lobby=Arc::new(Mutex::new(Lobby{next:0,rooms:BTreeMap::new(),book,path}));match start_mcp(lobby.clone()){Ok(address)if address=="DISABLED"=>println!("MCP_AGENT_BRIDGE_DISABLED"),Ok(address)=>println!("MCP_AGENT_BRIDGE_LISTEN {address}/mcp"),Err(error)=>eprintln!("MCP_AGENT_BRIDGE_UNAVAILABLE {error}")};let match_finished=Arc::new(std::sync::atomic::AtomicBool::new(false));let sim=lobby.clone();let finished_for_sim=match_finished.clone();let server_started=Instant::now();std::thread::spawn(move||{let dt=Duration::from_nanos(16_666_667);let mut next=Instant::now();loop{next+=dt;{let mut l=sim.lock().unwrap();let Lobby{rooms,book,path,..}=&mut *l;for r in rooms.values_mut(){if !r.started{for s in &mut r.seats{if !s.connected&&s.last.is_some_and(|t|t.elapsed()>RESUME){*s=Seat::default();}}}let was_started=r.started;r.tick();if !was_started&&r.started{if let Some(match_id)=r.match_id.clone(){notify_match_started(match_id);}}if !r.rated{if let Some(result)=r.world.result{let ids=std::array::from_fn(|i|r.seats[i].account.clone());if r.ranked{if let Err(e)=book.settle(&ids,result,path){eprintln!("rank persistence failed: {e}");}}if let Some(match_id)=r.match_id.clone(){notify_match_result(match_id,ids,result);}r.rated=true;}}if r.world.result.is_some()&&std::env::var("DUCHE_SINGLE_MATCH").as_deref()==Ok("1"){finished_for_sim.store(true,Ordering::Release);}}if std::env::var("DUCHE_SINGLE_MATCH").as_deref()==Ok("1")&&rooms.is_empty()&&server_started.elapsed()>Duration::from_secs(600){finished_for_sim.store(true,Ordering::Release);}l.rooms.retain(|_,r|!r.ended.is_some_and(|t|t.elapsed()>RESUME)&&!(r.humans()==0&&r.born.elapsed()>Duration::from_secs(600)));}let now=Instant::now();if next>now{std::thread::sleep(next-now);}else if now.duration_since(next)>dt*4{next=now;}}});println!("ICE_AUTHORITY_LISTEN {}",listener.local_addr()?);let udp_address=start_udp(lobby.clone())?;if udp_address=="DISABLED"{println!("ICE_UDP_AUTHORITY_DISABLED");}else{println!("ICE_UDP_AUTHORITY_LISTEN {udp_address}");}agones_lifecycle::start(agones_enabled,match_finished)?;
  let active=Arc::new(AtomicUsize::new(0));for socket in listener.incoming(){let s=socket?;if active.fetch_add(1,Ordering::AcqRel)>=128{active.fetch_sub(1,Ordering::AcqRel);continue;}let l=lobby.clone();let count=active.clone();std::thread::spawn(move||{let _=session(s,l);count.fetch_sub(1,Ordering::AcqRel);});}Ok(())
 }
