@@ -1,42 +1,85 @@
-name: Toon calibration preflight
+name: Toon GLB calibration
 on:
   push:
     branches: ['art/v020-calibration']
-    paths: ['.github/workflows/toon-calibration.yml', 'tools/toon-calibration/**']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: toon-calibration-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  preflight:
+  fixture:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      private_input_ready: ${{ steps.check.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install numpy pillow
-      - name: Validate continuous anime deformation on synthetic points
+      - run: python -m pip install numpy==2.2.6 pillow==11.3.0 numba==0.61.2
+      - name: Full synthetic GLB round trip
         run: |
-          python - <<'PY'
-          import numpy as np
-          def warp(p,s):
-              x,y,z=p.T
-              q=p.copy()
-              front=np.clip((z-.065)/.045,0,1)
-              front=front**2*(3-2*front)
-              for cx,cy in [(-.052,1.685),(.001,1.698)]:
-                  g=np.exp(-((x-cx)/.029)**4-((y-cy)/.027)**4)*front
-                  q[:,0]+=s*g*.12*(x-cx)
-                  q[:,1]+=s*g*.22*(y-cy)
-              g=np.exp(-((x+.002)/.016)**4-((y-1.659)/.018)**4)*front
-              q[:,2]-=s*.0025*g
-              return q
-          X,Y,Z=np.meshgrid(np.linspace(-.12,.10,48),np.linspace(1.61,1.77,48),np.linspace(.07,.15,12))
-          p=np.stack([X.ravel(),Y.ravel(),Z.ravel()],axis=1)
-          eps=1e-4
-          J=np.stack([(warp(p+np.eye(3)[k]*eps,.75)-warp(p-np.eye(3)[k]*eps,.75))/(2*eps) for k in range(3)],axis=-1)
-          d=np.linalg.det(J)
-          assert np.isfinite(d).all() and d.min()>0
-          print("Synthetic deformation Jacobian minimum:",float(d.min()))
-          print("No private GLB supplied. This is a numerical preflight, not a production render.")
-          PY
+          mkdir -p fixture-output
+          python tools/toon-calibration/production.py fixture-input.glb fixture-output/fixture.glb --fixture
+          python tools/toon-calibration/render.py fixture-input.glb fixture-output/fixture.glb fixture-output/preview --fixture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-fixture-only
+          path: fixture-output/
+          retention-days: 3
+      - name: Check private production credentials without disclosure
+        id: check
+        env:
+          TOON_DRIVE_AUTHORIZED_USER_JSON: ${{ secrets.TOON_DRIVE_AUTHORIZED_USER_JSON }}
+          TOON_SOURCE_FILE_ID: ${{ secrets.TOON_SOURCE_FILE_ID }}
+          TOON_OUTPUT_FOLDER_ID: ${{ secrets.TOON_OUTPUT_FOLDER_ID }}
+        shell: bash
+        run: |
+          if [[ -n "$TOON_DRIVE_AUTHORIZED_USER_JSON" && -n "$TOON_SOURCE_FILE_ID" && -n "$TOON_OUTPUT_FOLDER_ID" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Private production BLOCKED: configure all three TOON secrets. Fixture success is not production success."
+            echo "### Production blocked: missing private Drive configuration" >> "$GITHUB_STEP_SUMMARY"
+          fi
+  production:
+    needs: fixture
+    if: needs.fixture.outputs.private_input_ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6 pillow==11.3.0 numba==0.61.2 google-api-python-client==2.182.0 google-auth==2.40.3
+      - name: Download hash-pinned private V019
+        env:
+          TOON_DRIVE_AUTHORIZED_USER_JSON: ${{ secrets.TOON_DRIVE_AUTHORIZED_USER_JSON }}
+          TOON_SOURCE_FILE_ID: ${{ secrets.TOON_SOURCE_FILE_ID }}
+        run: |
+          mkdir -p private-output
+          python tools/toon-calibration/drive_transfer.py fetch private-input.glb
+      - name: Actual GLB calibration and fixed-camera rendering
+        run: |
+          python tools/toon-calibration/production.py private-input.glb private-output/Duche_V020_AnimeGraphic_Cloud_LOD0.glb
+          python tools/toon-calibration/render.py private-input.glb private-output/Duche_V020_AnimeGraphic_Cloud_LOD0.glb private-output/preview
+          cp private-output/preview/compare_head.jpg private-output/
+          cp private-output/preview/compare_scene.jpg private-output/
+          cp private-output/preview/render_audit.json private-output/
+          (cd private-output && zip -q -r render-review.zip preview)
+      - name: Publish privately and verify remote SHA256
+        env:
+          TOON_DRIVE_AUTHORIZED_USER_JSON: ${{ secrets.TOON_DRIVE_AUTHORIZED_USER_JSON }}
+          TOON_OUTPUT_FOLDER_ID: ${{ secrets.TOON_OUTPUT_FOLDER_ID }}
+        run: python tools/toon-calibration/drive_transfer.py publish private-output
+      - name: Cleanup private files
+        if: always()
+        run: rm -rf private-input.glb private-output
