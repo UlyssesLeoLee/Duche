@@ -1,0 +1,42 @@
+name: Toon calibration preflight
+on:
+  push:
+    branches: ['art/v020-calibration']
+    paths: ['.github/workflows/toon-calibration.yml', 'tools/toon-calibration/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pillow
+      - name: Validate continuous anime deformation on synthetic points
+        run: |
+          python - <<'PY'
+          import numpy as np
+          def warp(p,s):
+              x,y,z=p.T
+              q=p.copy()
+              front=np.clip((z-.065)/.045,0,1)
+              front=front**2*(3-2*front)
+              for cx,cy in [(-.052,1.685),(.001,1.698)]:
+                  g=np.exp(-((x-cx)/.029)**4-((y-cy)/.027)**4)*front
+                  q[:,0]+=s*g*.12*(x-cx)
+                  q[:,1]+=s*g*.22*(y-cy)
+              g=np.exp(-((x+.002)/.016)**4-((y-1.659)/.018)**4)*front
+              q[:,2]-=s*.0025*g
+              return q
+          X,Y,Z=np.meshgrid(np.linspace(-.12,.10,48),np.linspace(1.61,1.77,48),np.linspace(.07,.15,12))
+          p=np.stack([X.ravel(),Y.ravel(),Z.ravel()],axis=1)
+          eps=1e-4
+          J=np.stack([(warp(p+np.eye(3)[k]*eps,.75)-warp(p-np.eye(3)[k]*eps,.75))/(2*eps) for k in range(3)],axis=-1)
+          d=np.linalg.det(J)
+          assert np.isfinite(d).all() and d.min()>0
+          print("Synthetic deformation Jacobian minimum:",float(d.min()))
+          print("No private GLB supplied. This is a numerical preflight, not a production render.")
+          PY
